@@ -1,15 +1,27 @@
+
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { Company } from './company.entity';
+import { KycDocument } from './kyc-document.entity';
+
+import { CompaniesController } from './companies.controller';
+import { CompaniesService } from './companies.service';
+import { KycService } from './kyc/kyc.service';
 
 @Module({
   imports: [
-    // Enregistre l'entité Company dans la base de données centrale.
-    TypeOrmModule.forFeature([Company], 'central'),
+    TypeOrmModule.forFeature(
+      [Company, KycDocument],
+      'central',
+    ),
   ],
-
-  // Exporte TypeORM pour permettre aux autres modules d'accéder à Company.
-  exports: [TypeOrmModule],
+  controllers: [CompaniesController],
+  providers: [CompaniesService, KycService],
+  exports: [
+    CompaniesService,
+    KycService,
+    TypeOrmModule,
+  ],
 })
 export class CompaniesModule {}
