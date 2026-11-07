@@ -17,7 +17,7 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 
 import { User } from '../users/user.entity';
-import { Company } from '../companies/company.entity';
+import { Company, CompanyStatus } from '../companies/company.entity';
 import { Role } from '../roles/role.entity';
 
 import { TenantConnectionService } from '../database/tenant-connection.service';
@@ -38,7 +38,7 @@ export class AuthService {
     private readonly tenantProvisioningService: TenantProvisioningService,
   ) {}
 
-  // Génère un token JWT pour l'utilisateur.
+  // Génère un token JWT pour un utilisateur connecté.
   private async genererToken(utilisateur: User) {
     const payload = {
       sub: utilisateur.id,
@@ -56,7 +56,6 @@ export class AuthService {
 
   // Inscription : crée une entreprise et son administrateur.
   async register(registerDto: RegisterDto) {
-    // Vérifie si l'identifiant de l'entreprise existe déjà.
     const entrepriseExistante = await this.companyRepository.findOneBy({
       slug: registerDto.slugEntreprise,
     });
@@ -67,7 +66,7 @@ export class AuthService {
       );
     }
 
-    // Prépare le mot de passe avec Argon2id.
+    // Hache le mot de passe avec Argon2id.
     const motDePasseHache = await argon2.hash(
       registerDto.motDePasse,
       {
@@ -85,11 +84,13 @@ export class AuthService {
           registerDto.slugEntreprise,
         );
 
-      // Enregistre l'entreprise dans la base centrale.
+      // Enregistre l'entreprise en attente de validation.
       const entreprise = this.companyRepository.create({
         name: registerDto.nomEntreprise,
         slug: registerDto.slugEntreprise,
         databaseName,
+        status: CompanyStatus.PENDING,
+        isActive: false,
       });
 
       const nouvelleEntreprise =
@@ -101,7 +102,7 @@ export class AuthService {
       const tenantConnection =
         await this.tenantConnectionService.getConnection(databaseName);
 
-      // Crée le rôle administrateur et le premier utilisateur.
+      // Crée le rôle ADMIN et le premier utilisateur.
       const utilisateur = await tenantConnection.transaction(
         async (manager) => {
           const roleRepository = manager.getRepository(Role);
@@ -130,12 +131,16 @@ export class AuthService {
         },
       );
 
-      // Génère le token après la création du compte.
-      const token = await this.genererToken(utilisateur);
-
+      // Aucun JWT n'est délivré pendant l'inscription.
       return {
-        message: 'Entreprise et compte administrateur créés avec succès.',
-        access_token: token,
+        message:
+          'Inscription réussie. Votre entreprise est en attente de validation.',
+        entreprise: {
+          id: nouvelleEntreprise.id,
+          nom: nouvelleEntreprise.name,
+          slug: nouvelleEntreprise.slug,
+          status: nouvelleEntreprise.status,
+        },
         utilisateur: {
           id: utilisateur.id,
           prenom: utilisateur.prenom,
@@ -172,22 +177,36 @@ export class AuthService {
         }
       }
 
+      this.logger.error(
+        'Échec de la création de l’entreprise.',
+        error instanceof Error ? error.stack : undefined,
+      );
+
       throw new InternalServerErrorException(
         'Impossible de finaliser la création de votre entreprise.',
       );
     }
   }
 
-  // Connexion : recherche l'entreprise puis son utilisateur.
+  // Connexion : vérifie l'entreprise et son utilisateur.
   async login(loginDto: LoginDto) {
     // Recherche l'entreprise dans la base centrale.
     const entreprise = await this.companyRepository.findOneBy({
       slug: loginDto.slugEntreprise,
-      isActive: true,
     });
 
     if (!entreprise) {
       throw new UnauthorizedException('Identifiants incorrects.');
+    }
+
+    // Seules les entreprises validées peuvent se connecter.
+    if (
+      entreprise.status !== CompanyStatus.ACTIVE ||
+      !entreprise.isActive
+    ) {
+      throw new UnauthorizedException(
+        'Votre entreprise n’est pas encore autorisée à accéder à NexaERP.',
+      );
     }
 
     // Ouvre la base de données de l'entreprise.
@@ -214,7 +233,7 @@ export class AuthService {
       throw new UnauthorizedException('Identifiants incorrects.');
     }
 
-    // Vérifie si le compte est actif.
+    // Vérifie si le compte utilisateur est actif.
     if (!utilisateur.estActif) {
       throw new UnauthorizedException(
         'Ce compte utilisateur est désactivé.',
@@ -231,7 +250,7 @@ export class AuthService {
       throw new UnauthorizedException('Identifiants incorrects.');
     }
 
-    // Génère le token JWT.
+    // Génère le JWT uniquement après toutes les vérifications.
     const token = await this.genererToken(utilisateur);
 
     return {

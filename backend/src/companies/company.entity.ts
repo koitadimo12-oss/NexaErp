@@ -6,7 +6,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-// Statuts possibles d'une entreprise.
+// Statut administratif de l'entreprise.
 export enum CompanyStatus {
   PENDING = 'PENDING',
   ACTIVE = 'ACTIVE',
@@ -14,12 +14,21 @@ export enum CompanyStatus {
   SUSPENDED = 'SUSPENDED',
 }
 
-// Statuts de vérification KYC.
+// Statut du dossier KYC.
 export enum KycStatus {
   NOT_SUBMITTED = 'NOT_SUBMITTED',
   PENDING = 'PENDING',
   APPROVED = 'APPROVED',
   REJECTED = 'REJECTED',
+}
+
+// Statut de l'abonnement.
+export enum SubscriptionStatus {
+  NOT_STARTED = 'NOT_STARTED',
+  TRIAL = 'TRIAL',
+  ACTIVE = 'ACTIVE',
+  EXPIRED = 'EXPIRED',
+  CANCELLED = 'CANCELLED',
 }
 
 @Entity('companies')
@@ -33,8 +42,7 @@ export class Company {
   @Column({ unique: true, length: 100 })
   slug: string;
 
-  // Nom de la base de données propre à l'entreprise.
-  @Column({ unique: true, length: 100 })
+  @Column({ unique: true, length: 64 })
   databaseName: string;
 
   @Column({ nullable: true })
@@ -51,16 +59,16 @@ export class Company {
 
   // Statut administratif de l'entreprise.
   @Column({
-    type: 'varchar',
-    length: 20,
+    type: 'enum',
+    enum: CompanyStatus,
     default: CompanyStatus.ACTIVE,
   })
   status: CompanyStatus;
 
-  // Vérification des documents de l'entreprise.
+  // Informations relatives au dossier KYC.
   @Column({
-    type: 'varchar',
-    length: 20,
+    type: 'enum',
+    enum: KycStatus,
     default: KycStatus.NOT_SUBMITTED,
   })
   kycStatus: KycStatus;
@@ -74,7 +82,33 @@ export class Company {
   @Column({ type: 'text', nullable: true })
   kycRejectionReason: string | null;
 
-  // Conservé pour assurer la compatibilité avec l'authentification actuelle.
+  // Statut de l'abonnement.
+  @Column({
+    type: 'enum',
+    enum: SubscriptionStatus,
+    default: SubscriptionStatus.NOT_STARTED,
+  })
+  subscriptionStatus: SubscriptionStatus;
+
+  // Dates de la période d'essai gratuite.
+  @Column({ type: 'datetime', nullable: true })
+  trialStartedAt: Date | null;
+
+  @Column({ type: 'datetime', nullable: true })
+  trialEndsAt: Date | null;
+
+  // Date de première activation de l'entreprise.
+  @Column({ type: 'datetime', nullable: true })
+  activatedAt: Date | null;
+
+  // Informations relatives à une suspension.
+  @Column({ type: 'datetime', nullable: true })
+  suspendedAt: Date | null;
+
+  @Column({ type: 'text', nullable: true })
+  suspensionReason: string | null;
+
+  // Contrôle général de l'accès à l'entreprise.
   @Column({ default: true })
   isActive: boolean;
 

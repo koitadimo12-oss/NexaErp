@@ -1,9 +1,9 @@
-
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AuthModule } from './auth/auth.module';
+import { PlatformAuthModule } from './platform-auth/platform-auth.module';
 import { UsersModule } from './users/users.module';
 import { CompaniesModule } from './companies/companies.module';
 import { RolesModule } from './roles/roles.module';
@@ -22,6 +22,7 @@ import { DatabaseModule } from './database/database.module';
           'DB_USERNAME',
           'CENTRAL_DB_DATABASE',
           'JWT_SECRET',
+          'PLATFORM_JWT_SECRET',
         ];
 
         for (const nomVariable of variablesObligatoires) {
@@ -35,6 +36,20 @@ import { DatabaseModule } from './database/database.module';
         if (variables.JWT_SECRET.length < 64) {
           throw new Error(
             'La clé JWT_SECRET doit contenir au moins 64 caractères.',
+          );
+        }
+
+        if (variables.PLATFORM_JWT_SECRET.length < 64) {
+          throw new Error(
+            'La clé PLATFORM_JWT_SECRET doit contenir au moins 64 caractères.',
+          );
+        }
+
+        if (
+          variables.JWT_SECRET === variables.PLATFORM_JWT_SECRET
+        ) {
+          throw new Error(
+            'Les clés JWT des entreprises et de la plateforme doivent être différentes.',
           );
         }
 
@@ -63,10 +78,10 @@ import { DatabaseModule } from './database/database.module';
     DatabaseModule,
 
     AuthModule,
+    PlatformAuthModule,
     UsersModule,
     CompaniesModule,
     RolesModule,
   ],
 })
 export class AppModule {}
-

@@ -1,4 +1,3 @@
-
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import * as dotenv from 'dotenv';
@@ -7,7 +6,7 @@ import { join } from 'path';
 // Charge les variables d'environnement.
 dotenv.config();
 
-// Configuration des migrations de la base centrale.
+// Configuration de la base de données centrale.
 export default new DataSource({
   type: 'mysql',
 
@@ -17,9 +16,10 @@ export default new DataSource({
   password: process.env.DB_PASSWORD || '',
   database: process.env.CENTRAL_DB_DATABASE,
 
-  // Seules les entités centrales sont enregistrées ici.
+  // Charge les entités centrales.
   entities: [
     join(__dirname, 'companies', '*.entity{.ts,.js}'),
+    join(__dirname, 'platform-auth', '*.entity{.ts,.js}'),
   ],
 
   // Charge uniquement les migrations centrales.
@@ -31,4 +31,3 @@ export default new DataSource({
 
   synchronize: false,
 });
-
