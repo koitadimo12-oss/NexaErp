@@ -1,3 +1,4 @@
+
 import {
   Injectable,
   ConflictException,
@@ -17,7 +18,11 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 
 import { User } from '../users/user.entity';
-import { Company, CompanyStatus } from '../companies/company.entity';
+import {
+  Company,
+  CompanyStatus,
+  SubscriptionStatus,
+} from '../companies/company.entity';
 import { Role } from '../roles/role.entity';
 
 import { TenantConnectionService } from '../database/tenant-connection.service';
@@ -54,7 +59,7 @@ export class AuthService {
     });
   }
 
-  // Inscription : crée une entreprise et son administrateur.
+  // Inscription : crée une entreprise, son administrateur et son essai gratuit.
   async register(registerDto: RegisterDto) {
     const entrepriseExistante = await this.companyRepository.findOneBy({
       slug: registerDto.slugEntreprise,
@@ -84,13 +89,22 @@ export class AuthService {
           registerDto.slugEntreprise,
         );
 
-      // Enregistre l'entreprise en attente de validation.
+      // Démarre l'essai gratuit de 30 jours.
+      const trialStartedAt = new Date();
+      const trialEndsAt = new Date(trialStartedAt);
+      trialEndsAt.setDate(trialEndsAt.getDate() + 30);
+
+      // Enregistre l'entreprise active et son essai gratuit.
       const entreprise = this.companyRepository.create({
         name: registerDto.nomEntreprise,
         slug: registerDto.slugEntreprise,
         databaseName,
-        status: CompanyStatus.PENDING,
-        isActive: false,
+        status: CompanyStatus.ACTIVE,
+        isActive: true,
+        subscriptionStatus: SubscriptionStatus.TRIAL,
+        trialStartedAt,
+        trialEndsAt,
+        activatedAt: trialStartedAt,
       });
 
       const nouvelleEntreprise =
@@ -102,12 +116,13 @@ export class AuthService {
       const tenantConnection =
         await this.tenantConnectionService.getConnection(databaseName);
 
-      // Crée le rôle ADMIN et le premier utilisateur.
+      // Crée les rôles et le premier utilisateur.
       const utilisateur = await tenantConnection.transaction(
         async (manager) => {
           const roleRepository = manager.getRepository(Role);
           const utilisateurRepository = manager.getRepository(User);
 
+          // Crée le rôle ADMIN.
           const roleAdmin = roleRepository.create({
             nom: 'Administrateur',
             code: 'ADMIN',
@@ -118,6 +133,65 @@ export class AuthService {
 
           const roleEnregistre = await roleRepository.save(roleAdmin);
 
+          // Crée les rôles standards de l'entreprise.
+          const rolesParDefaut = [
+            {
+              nom: 'Gérant',
+              code: 'GERANT',
+              description: 'Gestion générale de l’entreprise.',
+              permissions: [
+                'users.read',
+                'roles.read',
+
+                'clients.read',
+                'clients.create',
+                'clients.update',
+                'clients.delete',
+
+                'fournisseurs.read',
+                'fournisseurs.create',
+                'fournisseurs.update',
+
+                'achats.read',
+                'achats.create',
+                'achats.update',
+              ],
+              isSystem: false,
+            },
+            {
+              nom: 'Comptable',
+              code: 'COMPTABLE',
+              description:
+                'Gestion comptable des clients, fournisseurs et achats.',
+              permissions: [
+                'clients.read',
+                'fournisseurs.read',
+                'achats.read',
+                'achats.create',
+              ],
+              isSystem: false,
+            },
+            {
+              nom: 'Commercial',
+              code: 'COMMERCIAL',
+              description: 'Gestion commerciale des clients.',
+              permissions: [
+                'clients.read',
+                'clients.create',
+                'clients.update',
+                'fournisseurs.read',
+              ],
+              isSystem: false,
+            },
+          ];
+
+          const nouveauxRoles = rolesParDefaut.map((role) =>
+            roleRepository.create(role),
+          );
+
+          await roleRepository.save(nouveauxRoles);
+
+          // Crée le premier utilisateur avec le rôle ADMIN.
           const nouvelUtilisateur = utilisateurRepository.create({
             prenom: registerDto.prenom,
             nom: registerDto.nom,
@@ -131,16 +205,12 @@ export class AuthService {
         },
       );
 
-      // Aucun JWT n'est délivré pendant l'inscription.
+      // Génère le JWT immédiatement après l'inscription.
+      const token = await this.genererToken(utilisateur);
+
       return {
-        message:
-          'Inscription réussie. Votre entreprise est en attente de validation.',
-        entreprise: {
-          id: nouvelleEntreprise.id,
-          nom: nouvelleEntreprise.name,
-          slug: nouvelleEntreprise.slug,
-          status: nouvelleEntreprise.status,
-        },
+        message: 'Inscription réussie. Votre essai gratuit de 30 jours commence.',
+        access_token: token,
         utilisateur: {
           id: utilisateur.id,
           prenom: utilisateur.prenom,
@@ -148,6 +218,18 @@ export class AuthService {
           email: utilisateur.email,
           entrepriseId: utilisateur.entrepriseId,
           role: 'ADMIN',
+        },
+        entreprise: {
+          id: nouvelleEntreprise.id,
+          nom: nouvelleEntreprise.name,
+          slug: nouvelleEntreprise.slug,
+          status: nouvelleEntreprise.status,
+        },
+        abonnement: {
+          statut: nouvelleEntreprise.subscriptionStatus,
+          dateDebutEssai: nouvelleEntreprise.trialStartedAt,
+          dateFinEssai: nouvelleEntreprise.trialEndsAt,
+          accesLimite: false,
         },
       };
     } catch (error) {
@@ -199,13 +281,34 @@ export class AuthService {
       throw new UnauthorizedException('Identifiants incorrects.');
     }
 
-    // Seules les entreprises validées peuvent se connecter.
+    // Vérifie si l'essai gratuit est expiré.
+    if (
+      entreprise.subscriptionStatus === SubscriptionStatus.TRIAL &&
+      entreprise.trialEndsAt &&
+      new Date() >= new Date(entreprise.trialEndsAt)
+    ) {
+      entreprise.subscriptionStatus = SubscriptionStatus.EXPIRED;
+      await this.companyRepository.save(entreprise);
+    }
+
+    // Vérifie uniquement le statut administratif de l'entreprise.
     if (
       entreprise.status !== CompanyStatus.ACTIVE ||
       !entreprise.isActive
     ) {
       throw new UnauthorizedException(
-        'Votre entreprise n’est pas encore autorisée à accéder à NexaERP.',
+        'Votre entreprise n’est pas autorisée à accéder à NexaERP.',
+      );
+    }
+
+    // Vérifie que l'abonnement permet la connexion.
+    if (
+      entreprise.subscriptionStatus !== SubscriptionStatus.TRIAL &&
+      entreprise.subscriptionStatus !== SubscriptionStatus.ACTIVE &&
+      entreprise.subscriptionStatus !== SubscriptionStatus.EXPIRED
+    ) {
+      throw new UnauthorizedException(
+        'Votre entreprise ne dispose pas d’un abonnement autorisant l’accès.',
       );
     }
 
@@ -263,6 +366,12 @@ export class AuthService {
         email: utilisateur.email,
         entrepriseId: utilisateur.entrepriseId,
         role: utilisateur.role.code,
+      },
+      abonnement: {
+        statut: entreprise.subscriptionStatus,
+        dateFinEssai: entreprise.trialEndsAt,
+        accesLimite:
+          entreprise.subscriptionStatus === SubscriptionStatus.EXPIRED,
       },
     };
   }

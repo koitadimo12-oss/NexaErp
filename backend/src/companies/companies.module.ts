@@ -1,6 +1,8 @@
-
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { AuthModule } from '../auth/auth.module';
+import { PlatformAuthModule } from '../platform-auth/platform-auth.module';
 
 import { Company } from './company.entity';
 import { KycDocument } from './kyc-document.entity';
@@ -9,15 +11,27 @@ import { CompaniesController } from './companies.controller';
 import { CompaniesService } from './companies.service';
 import { KycService } from './kyc/kyc.service';
 
+import { CompaniesAdminController } from './admin/companies-admin.controller';
+import { CompaniesAdminService } from './admin/companies-admin.service';
+
 @Module({
   imports: [
-    TypeOrmModule.forFeature(
-      [Company, KycDocument],
-      'central',
-    ),
+    TypeOrmModule.forFeature([Company, KycDocument], 'central'),
+    AuthModule,
+    PlatformAuthModule,
   ],
-  controllers: [CompaniesController],
-  providers: [CompaniesService, KycService],
+
+  controllers: [
+    CompaniesController,
+    CompaniesAdminController,
+  ],
+
+  providers: [
+    CompaniesService,
+    KycService,
+    CompaniesAdminService,
+  ],
+
   exports: [
     CompaniesService,
     KycService,

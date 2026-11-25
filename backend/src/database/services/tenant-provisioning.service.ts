@@ -108,9 +108,13 @@ export class TenantProvisioningService {
       const connection =
         await this.tenantConnectionService.getConnection(databaseName);
 
-      await connection.runMigrations();
+      const migrationsExecutees = await connection.runMigrations();
 
-      this.logger.log(`Base tenant préparée : ${databaseName}`);
+this.logger.log(
+  `Migrations exécutées : ${migrationsExecutees.map((migration) => migration.name).join(', ')}`,
+);
+
+this.logger.log(`Base tenant préparée : ${databaseName}`);
 
       return databaseName;
     } catch (error) {

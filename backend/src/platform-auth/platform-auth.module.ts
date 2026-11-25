@@ -9,17 +9,16 @@ import { PlatformAuthService } from './platform-auth.service';
 import { PlatformAuthController } from './platform-auth.controller';
 import { PlatformJwtStrategy } from './platform-jwt.strategy';
 import { PlatformJwtAuthGuard } from './platform-jwt-auth.guard';
+import { MailModule } from '../mail/mail.module';
 
 @Module({
   imports: [
-    // Utilise la table SUPER_ADMIN de la base centrale.
     TypeOrmModule.forFeature([SuperAdmin], 'central'),
 
     PassportModule.register({
       defaultStrategy: 'platform-jwt',
     }),
 
-    // Configure un JWT indépendant des utilisateurs des entreprises.
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -30,6 +29,8 @@ import { PlatformJwtAuthGuard } from './platform-jwt-auth.guard';
         },
       }),
     }),
+
+    MailModule,
   ],
 
   controllers: [PlatformAuthController],

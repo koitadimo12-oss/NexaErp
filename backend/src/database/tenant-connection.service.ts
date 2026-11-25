@@ -2,16 +2,35 @@ import {
   Injectable,
   OnModuleDestroy,
   InternalServerErrorException,
+  Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
-import { join } from 'path';
 
+import { Client } from '../clients/client.entity';
 import { User } from '../users/user.entity';
 import { Role } from '../roles/role.entity';
+import { Fournisseur } from '../fournisseurs/fournisseur.entity';
+import { Category } from '../categories/entities/category.entity';
+import { Stock } from '../stock/entities/stock.entity';
+import { MouvementStock } from '../stock/entities/mouvement-stock.entity';
 
+// Import direct des migrations tenant.
+import { InitialTenantSchema1793653633437 } from '../migrations/tenant/1793653633437-InitialTenantSchema';
+import { CreateClients1795000000000 } from '../migrations/tenant/1795000000000-CreateClients';
+import { CreateFournisseurs1795030000000 } from '../migrations/tenant/1795030000000-CreateFournisseurs';
+import { CreateCategories1763774880000 } from '../migrations/tenant/CreateCategories';
+import { Product } from '../products/entities/product.entity';
+import { CreateProducts1763931600000 } from '../migrations/tenant/CreateProducts';
+import { Vente } from '../ventes/entities/vente.entity';
+import { LigneVente } from '../ventes/entities/ligne-vente.entity';
+import { CreateVentes1764000000000 } from '../migrations/tenant/CreateVentes';
+import { CreateStocks1764100000000 } from '../migrations/tenant/CreateStocks';
+import { CreateMouvementsStock1764200000000 } from '../migrations/tenant/CreateMouvementsStock';
 @Injectable()
 export class TenantConnectionService implements OnModuleDestroy {
+  private readonly logger = new Logger(TenantConnectionService.name);
+
   private readonly connections = new Map<string, Promise<DataSource>>();
 
   constructor(private readonly configService: ConfigService) {}
@@ -54,13 +73,25 @@ export class TenantConnectionService implements OnModuleDestroy {
       username: this.configService.getOrThrow<string>('DB_USERNAME'),
       password: this.configService.get<string>('DB_PASSWORD', ''),
       database: databaseName,
-      entities: [User, Role],
+
+      entities: [User, Role, Client, Fournisseur, Category, Product, Vente, LigneVente, Stock, MouvementStock],
+
+      // Les migrations sont chargées directement par leurs classes.
       migrations: [
-        join(__dirname, '..', 'migrations', 'tenant', '*{.ts,.js}'),
+        InitialTenantSchema1793653633437,
+        CreateClients1795000000000,
+        CreateFournisseurs1795030000000,
+        CreateCategories1763774880000,
+        CreateProducts1763931600000,
+        CreateVentes1764000000000,
+        CreateStocks1764100000000,
+        CreateMouvementsStock1764200000000,
       ],
+
       migrationsTableName: 'migrations_tenant',
       synchronize: false,
       migrationsRun: false,
+
       extra: {
         connectionLimit: 5,
       },
@@ -68,14 +99,27 @@ export class TenantConnectionService implements OnModuleDestroy {
 
     try {
       await connection.initialize();
+
+      this.logger.log(
+        `Migrations détectées pour ${databaseName} : ${
+          connection.migrations.map((migration) => migration.name).join(', ') ||
+          'Aucune'
+        }`,
+      );
+
       return connection;
     } catch (error) {
       if (connection.isInitialized) {
         await connection.destroy();
       }
 
+      this.logger.error(
+        `Échec de connexion à la base tenant : ${databaseName}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+
       throw new InternalServerErrorException(
-        'Impossible de se connecter à la base de données de l’entreprise.',
+        "Impossible de se connecter à la base de données de l'entreprise.",
       );
     }
   }

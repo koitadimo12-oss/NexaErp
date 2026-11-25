@@ -23,8 +23,8 @@ export class KycDocument {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'char', length: 36 })
-  companyId: string;
+ @Column({ type: 'varchar', length: 36 })
+companyId: string;
 
   @ManyToOne(() => Company, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'companyId' })
@@ -53,6 +53,10 @@ export class KycDocument {
   // Empreinte permettant de vérifier l'intégrité du document.
   @Column({ length: 64 })
   sha256: string;
+
+  // Indique si cette version est actuellement utilisée pour le KYC.
+  @Column({ default: true })
+  isCurrent: boolean;
 
   @CreateDateColumn()
   createdAt: Date;

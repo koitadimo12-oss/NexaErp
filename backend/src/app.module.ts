@@ -1,16 +1,25 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
 import { PlatformAuthModule } from './platform-auth/platform-auth.module';
 import { UsersModule } from './users/users.module';
 import { CompaniesModule } from './companies/companies.module';
 import { RolesModule } from './roles/roles.module';
 import { DatabaseModule } from './database/database.module';
-
+import { SubscriptionsModule } from './subscriptions/subscriptions.module';
+import { MailModule } from './mail/mail.module';
+import { ClientsModule } from './clients/clients.module';
+import { FournisseursModule } from './fournisseurs/fournisseurs.module';
+import { CategoriesModule } from './categories/categories.module';
+import { ProductsModule } from './products/product.module';
+import { VentesModule } from './ventes/vente.module';
+import { StockModule } from './stock/stock.module';
+import { AchatsModule } from './achats/achat.module';
 @Module({
   imports: [
+    
     // Charge et valide les variables d'environnement.
     ConfigModule.forRoot({
       isGlobal: true,
@@ -56,6 +65,13 @@ import { DatabaseModule } from './database/database.module';
         return variables;
       },
     }),
+    // limite de t'entative
+    ThrottlerModule.forRoot([
+  {
+    ttl: 60000,
+    limit: 10,
+  },
+]),
 
     // Configure la connexion à la base centrale.
     TypeOrmModule.forRootAsync({
@@ -76,12 +92,20 @@ import { DatabaseModule } from './database/database.module';
     }),
 
     DatabaseModule,
-
+    SubscriptionsModule,
+    MailModule,
     AuthModule,
     PlatformAuthModule,
     UsersModule,
     CompaniesModule,
     RolesModule,
+    ClientsModule,
+    FournisseursModule,
+    CategoriesModule,
+    ProductsModule,
+    VentesModule,
+    StockModule,
+    AchatsModule,
   ],
 })
 export class AppModule {}

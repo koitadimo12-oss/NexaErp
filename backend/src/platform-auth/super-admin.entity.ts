@@ -14,7 +14,7 @@ export class SuperAdmin {
   @Column({ unique: true, length: 150 })
   email: string;
 
-  // Le mot de passe sera stocké sous forme de hash Argon2.
+  // Mot de passe stocké sous forme de hash Argon2.
   @Column({ length: 255 })
   passwordHash: string;
 
@@ -26,6 +26,16 @@ export class SuperAdmin {
 
   @Column({ type: 'datetime', nullable: true })
   lastLoginAt: Date | null;
+
+  // Informations temporaires du code OTP.
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  otpHash: string | null;
+
+  @Column({ type: 'datetime', nullable: true })
+  otpExpiresAt: Date | null;
+
+  @Column({ type: 'int', default: 0 })
+  otpAttempts: number;
 
   @CreateDateColumn()
   createdAt: Date;

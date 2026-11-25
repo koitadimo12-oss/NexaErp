@@ -1,10 +1,19 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
-// Le module Roles gère les rôles propres aux bases tenant.
-// Les rôles sont manipulés dynamiquement via TenantConnectionService.
+import { Company } from '../companies/company.entity';
+import { AuthModule } from '../auth/auth.module';
+
+import { RolesService } from './roles.service';
+import { RolesController } from './roles.controller';
+
 @Module({
-  imports: [],
-  providers: [],
-  exports: [],
+  imports: [
+    AuthModule,
+    TypeOrmModule.forFeature([Company], 'central'),
+  ],
+  controllers: [RolesController],
+  providers: [RolesService],
+  exports: [RolesService],
 })
 export class RolesModule {}

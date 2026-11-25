@@ -1,7 +1,19 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+
+import {
+  Company,
+  CompanyStatus,
+} from '../../companies/company.entity';
 
 // Informations contenues dans le token JWT.
 export interface JwtPayload {
@@ -12,7 +24,12 @@ export interface JwtPayload {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(configService: ConfigService) {
+  constructor(
+    configService: ConfigService,
+
+    @InjectRepository(Company, 'central')
+    private readonly companyRepository: Repository<Company>,
+  ) {
     const secret = configService.get<string>('JWT_SECRET');
 
     // Vérifie que la clé secrète est correctement configurée.
@@ -29,8 +46,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  // Vérifie les données du token après validation de sa signature.
-  validate(payload: JwtPayload) {
+  // Vérifie le token et le statut administratif de l'entreprise.
+  async validate(payload: JwtPayload) {
     if (
       !payload ||
       typeof payload.sub !== 'string' ||
@@ -40,7 +57,21 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Token invalide.');
     }
 
-    // Ces données seront accessibles dans req.user.
+    // Vérifie que l'entreprise est toujours autorisée.
+    const entreprise = await this.companyRepository.findOne({
+      where: { id: payload.entrepriseId },
+    });
+
+    if (
+      !entreprise ||
+      entreprise.status !== CompanyStatus.ACTIVE ||
+      !entreprise.isActive
+    ) {
+      throw new UnauthorizedException(
+        'Votre entreprise n’est pas autorisée à accéder à NexaERP.',
+      );
+    }
+
     return {
       id: payload.sub,
       email: payload.email,

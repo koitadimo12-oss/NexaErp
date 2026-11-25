@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import helmet from 'helmet';
 
 import { AppModule } from './app.module';
 
@@ -7,7 +8,23 @@ async function bootstrap() {
   // Initialise l'application NestJS.
   const app = await NestFactory.create(AppModule);
 
-  // Vérifie automatiquement les données reçues par l'API.
+  // Active les protections HTTP.
+  app.use(helmet());
+  
+    // Définit les origines autorisées à appeler l'API.
+  const corsOrigins = (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  app.enableCors({
+    origin: corsOrigins,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    credentials: false,
+  });
+
+  // Valide automatiquement les données reçues par l'API.
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

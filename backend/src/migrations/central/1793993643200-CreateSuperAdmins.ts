@@ -1,5 +1,5 @@
 
-import { MigrationInterface, QueryRunner } from 'typeorm';
+import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class CreateSuperAdmins1793993643200
   implements MigrationInterface
