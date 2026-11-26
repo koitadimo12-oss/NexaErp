@@ -96,6 +96,19 @@ export class Company {
 
   @Column({ type: 'datetime', nullable: true })
   trialEndsAt: Date | null;
+    // Informations de l'abonnement payant.
+  @Column({ type: 'datetime', nullable: true })
+  subscriptionStartedAt: Date | null;
+
+  @Column({ type: 'datetime', nullable: true })
+  subscriptionEndsAt: Date | null;
+
+  // Confirmation manuelle du paiement.
+  @Column({ type: 'datetime', nullable: true })
+  paymentConfirmedAt: Date | null;
+
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  paymentReference: string | null;
 
   // Date de première activation de l'entreprise.
   @Column({ type: 'datetime', nullable: true })

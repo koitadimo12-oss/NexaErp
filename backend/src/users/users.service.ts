@@ -1,4 +1,3 @@
-
 import {
   Injectable,
   NotFoundException,
@@ -87,18 +86,24 @@ export class UsersService {
     const actorPermissions = actor.role.permissions ?? [];
     const targetPermissions = targetRole.permissions ?? [];
 
-    // Un administrateur disposant de toutes les permissions.
+    // Empêche l'attribution d'un rôle administrateur.
+    if (targetPermissions.includes('*')) {
+      throw new ForbiddenException(
+        'Vous ne pouvez pas attribuer un rôle administrateur.',
+      );
+    }
+
+    // Un administrateur peut attribuer les rôles inférieurs.
     if (actorPermissions.includes('*')) {
       return;
     }
 
     // Empêche toute élévation de privilèges.
-    if (
-      targetPermissions.includes('*') ||
-      targetPermissions.some(
-        (permission) => !actorPermissions.includes(permission),
-      )
-    ) {
+    const possedeToutesLesPermissions = targetPermissions.every(
+      (permission) => actorPermissions.includes(permission),
+    );
+
+    if (!possedeToutesLesPermissions) {
       throw new ForbiddenException(
         'Vous ne pouvez pas attribuer un rôle contenant des permissions que vous ne possédez pas.',
       );

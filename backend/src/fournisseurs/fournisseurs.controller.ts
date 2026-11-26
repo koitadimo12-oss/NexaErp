@@ -7,6 +7,7 @@ import {
   Patch,
   Delete,
   UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 
 import { FournisseursService } from './fournisseurs.service';
@@ -46,7 +47,7 @@ export class FournisseursController {
   @RequireActiveSubscription()
   findOne(
     @CurrentUser() user: CurrentUserData,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.fournisseursService.findOne(user.entrepriseId, id);
   }
@@ -70,7 +71,7 @@ export class FournisseursController {
   @RequireActiveSubscription()
   update(
     @CurrentUser() user: CurrentUserData,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateFournisseurDto,
   ) {
     return this.fournisseursService.update(
@@ -87,7 +88,7 @@ export class FournisseursController {
   @RequireActiveSubscription()
   remove(
     @CurrentUser() user: CurrentUserData,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.fournisseursService.remove(user.entrepriseId, id);
   }

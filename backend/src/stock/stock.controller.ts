@@ -11,8 +11,11 @@ import {
 
 import { StockService } from './stock.service';
 import { CreateStockDto } from './dto/create-stock.dto';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CreateMouvementStockDto } from './dto/create-mouvement-stock.dto';
+
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 
 import { SubscriptionGuard } from '../subscriptions/guards/subscription.guard';
 import { RequireActiveSubscription } from '../subscriptions/decorators/require-active-subscription.decorator';
@@ -23,7 +26,10 @@ import { RequireActiveSubscription } from '../subscriptions/decorators/require-a
 export class StockController {
   constructor(private readonly stockService: StockService) {}
 
+  // Crée un stock.
   @Post()
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('stock.create')
   async create(@Body() dto: CreateStockDto, @Req() req: any) {
     const user = req.user;
 
@@ -34,7 +40,10 @@ export class StockController {
     );
   }
 
+  // Consulte le stock.
   @Get()
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('stock.read')
   async findAll(@Req() req: any) {
     const user = req.user;
 
@@ -44,7 +53,10 @@ export class StockController {
     );
   }
 
+  // Consulte les alertes de stock.
   @Get('alertes')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('stock.read')
   async findLowStock(@Req() req: any) {
     const user = req.user;
 
@@ -54,7 +66,10 @@ export class StockController {
     );
   }
 
+  // Consulte un stock.
   @Get(':id')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('stock.read')
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: any,
@@ -68,7 +83,10 @@ export class StockController {
     );
   }
 
+  // Enregistre un mouvement de stock.
   @Post(':id/mouvements')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('stock.movement.create')
   async createMovement(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateMouvementStockDto,
@@ -84,7 +102,10 @@ export class StockController {
     );
   }
 
+  // Consulte les mouvements d'un stock.
   @Get(':id/mouvements')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('stock.read')
   async findMovements(
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: any,

@@ -6,6 +6,7 @@ import {
   Param,
   Body,
   UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 
 import { AchatsService } from './achat.service';
@@ -46,7 +47,7 @@ export class AchatsController {
   @RequireActiveSubscription()
   findOne(
     @CurrentUser() user: CurrentUserData,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.achatsService.findOne(user.entrepriseId, id);
   }
@@ -70,7 +71,7 @@ export class AchatsController {
   @RequireActiveSubscription()
   receive(
     @CurrentUser() user: CurrentUserData,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.achatsService.receive(user.entrepriseId, id);
   }
@@ -82,7 +83,7 @@ export class AchatsController {
   @RequireActiveSubscription()
   cancel(
     @CurrentUser() user: CurrentUserData,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.achatsService.cancel(user.entrepriseId, id);
   }

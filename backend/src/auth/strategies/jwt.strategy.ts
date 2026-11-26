@@ -32,7 +32,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   ) {
     const secret = configService.get<string>('JWT_SECRET');
 
-    // Vérifie que la clé secrète est correctement configurée.
+    // Vérifie la configuration de la clé secrète.
     if (!secret || secret.length < 64) {
       throw new Error(
         'JWT_SECRET doit être configuré avec une clé suffisamment longue.',
@@ -46,7 +46,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  // Vérifie le token et le statut administratif de l'entreprise.
+  // Vérifie le token et le statut de l'entreprise.
   async validate(payload: JwtPayload) {
     if (
       !payload ||
@@ -59,14 +59,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     // Vérifie que l'entreprise est toujours autorisée.
     const entreprise = await this.companyRepository.findOne({
-      where: { id: payload.entrepriseId },
+      where: {
+        id: payload.entrepriseId,
+        status: CompanyStatus.ACTIVE,
+        isActive: true,
+      },
     });
 
-    if (
-      !entreprise ||
-      entreprise.status !== CompanyStatus.ACTIVE ||
-      !entreprise.isActive
-    ) {
+    if (!entreprise) {
       throw new UnauthorizedException(
         'Votre entreprise n’est pas autorisée à accéder à NexaERP.',
       );
@@ -76,6 +76,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       id: payload.sub,
       email: payload.email,
       entrepriseId: payload.entrepriseId,
+      databaseName: entreprise.databaseName,
     };
   }
 }

@@ -64,7 +64,9 @@ export class SubscriptionGuard implements CanActivate {
       );
     }
 
-    // Vérifie et expire automatiquement l'essai gratuit.
+    const maintenant = new Date();
+
+    // Vérifie la validité de l'essai gratuit.
     if (entreprise.subscriptionStatus === SubscriptionStatus.TRIAL) {
       const dateFinEssai = entreprise.trialEndsAt
         ? new Date(entreprise.trialEndsAt)
@@ -73,29 +75,48 @@ export class SubscriptionGuard implements CanActivate {
       if (
         !dateFinEssai ||
         Number.isNaN(dateFinEssai.getTime()) ||
-        Date.now() >= dateFinEssai.getTime()
+        maintenant >= dateFinEssai
       ) {
-        entreprise.subscriptionStatus = SubscriptionStatus.EXPIRED;
-
         await this.companyRepository.update(
           { id: entreprise.id },
           { subscriptionStatus: SubscriptionStatus.EXPIRED },
         );
 
         throw new ForbiddenException(
-          'Votre période d’essai est terminée. Consultez votre abonnement pour retrouver toutes les fonctionnalités.',
+          'Votre période d’essai est terminée. Un abonnement payant est nécessaire pour retrouver toutes les fonctionnalités.',
         );
       }
+
+      return true;
     }
 
-    // Bloque les entreprises sans abonnement actif.
-    if (entreprise.subscriptionStatus !== SubscriptionStatus.ACTIVE &&
-        entreprise.subscriptionStatus !== SubscriptionStatus.TRIAL) {
-      throw new ForbiddenException(
-        'Votre période d’essai ou votre abonnement est terminé. Consultez votre abonnement pour retrouver toutes les fonctionnalités.',
-      );
+    // Vérifie la validité de l'abonnement payant.
+    if (entreprise.subscriptionStatus === SubscriptionStatus.ACTIVE) {
+      const dateFinAbonnement = entreprise.subscriptionEndsAt
+        ? new Date(entreprise.subscriptionEndsAt)
+        : null;
+
+      if (
+        !dateFinAbonnement ||
+        Number.isNaN(dateFinAbonnement.getTime()) ||
+        maintenant >= dateFinAbonnement
+      ) {
+        await this.companyRepository.update(
+          { id: entreprise.id },
+          { subscriptionStatus: SubscriptionStatus.EXPIRED },
+        );
+
+        throw new ForbiddenException(
+          'Votre abonnement est terminé. Consultez votre espace abonnement pour renouveler votre accès.',
+        );
+      }
+
+      return true;
     }
 
-    return true;
+    // Bloque les entreprises sans abonnement valide.
+    throw new ForbiddenException(
+      'Votre période d’essai ou votre abonnement est terminé. Consultez votre espace abonnement pour retrouver les fonctionnalités.',
+    );
   }
 }

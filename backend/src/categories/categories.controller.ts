@@ -8,6 +8,7 @@ import {
   Body,
   Req,
   UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 
 import { CategoriesService } from './categories.service';
@@ -37,7 +38,10 @@ export class CategoriesController {
   // Récupère une catégorie.
   @Get(':id')
   @RequirePermissions('categories.read')
-  findById(@Param('id') id: string, @Req() req: any) {
+  findById(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
     return this.categoriesService.findById(
       id,
       req.user.entrepriseId,
@@ -58,7 +62,7 @@ export class CategoriesController {
   @Patch(':id')
   @RequirePermissions('categories.update')
   update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCategoryDto,
     @Req() req: any,
   ) {
@@ -72,7 +76,10 @@ export class CategoriesController {
   // Supprime une catégorie.
   @Delete(':id')
   @RequirePermissions('categories.delete')
-  remove(@Param('id') id: string, @Req() req: any) {
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+  ) {
     return this.categoriesService.remove(
       id,
       req.user.entrepriseId,

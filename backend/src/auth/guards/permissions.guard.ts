@@ -10,7 +10,11 @@ import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import { Company } from '../../companies/company.entity';
+import {
+  Company,
+  CompanyStatus,
+} from '../../companies/company.entity';
+
 import { User } from '../../users/user.entity';
 import { TenantConnectionService } from '../../database/tenant-connection.service';
 
@@ -41,25 +45,32 @@ export class PermissionsGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const utilisateurConnecte = request.user;
 
+    // Vérifie l'authentification.
     if (!utilisateurConnecte?.id || !utilisateurConnecte?.entrepriseId) {
       throw new UnauthorizedException('Utilisateur non authentifié.');
     }
 
-    // Récupère l'entreprise dans la base centrale.
+    // Vérifie que l'entreprise existe et n'est pas suspendue.
     const entreprise = await this.companyRepository.findOne({
-      where: { id: utilisateurConnecte.entrepriseId },
+      where: {
+        id: utilisateurConnecte.entrepriseId,
+        status: CompanyStatus.ACTIVE,
+        isActive: true,
+      },
     });
 
     if (!entreprise) {
-      throw new ForbiddenException('Entreprise introuvable.');
+      throw new ForbiddenException(
+        'Entreprise introuvable, désactivée ou suspendue.',
+      );
     }
 
-    // Récupère la connexion à la base de données de l'entreprise.
+    // Récupère la connexion de l'entreprise.
     const connexion = await this.tenantConnectionService.getConnection(
       entreprise.databaseName,
     );
 
-    // Récupère l'utilisateur et son rôle dans la base tenant.
+    // Récupère l'utilisateur et son rôle.
     const utilisateur = await connexion.getRepository(User).findOne({
       where: {
         id: utilisateurConnecte.id,
@@ -77,12 +88,12 @@ export class PermissionsGuard implements CanActivate {
 
     const permissionsUtilisateur = utilisateur.role.permissions ?? [];
 
-    // Le rôle ADMIN possède toutes les permissions.
+    // L'administrateur possède toutes les permissions.
     if (permissionsUtilisateur.includes('*')) {
       return true;
     }
 
-    // Vérifie que toutes les permissions demandées sont présentes.
+    // Vérifie toutes les permissions demandées.
     const autorise = permissions.every((permission) =>
       permissionsUtilisateur.includes(permission),
     );

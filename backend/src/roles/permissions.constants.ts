@@ -47,6 +47,16 @@ export const AVAILABLE_PERMISSIONS = [
   { code: 'achats.read', description: 'Consulter les achats', module: 'achats' },
   { code: 'achats.create', description: 'Créer des achats', module: 'achats' },
   { code: 'achats.update', description: 'Réceptionner et annuler les achats', module: 'achats' },
+  
+    // Stock
+  { code: 'stock.read', description: 'Consulter le stock et les mouvements', module: 'stock' },
+  { code: 'stock.create', description: 'Créer un stock', module: 'stock' },
+  { code: 'stock.movement.create', description: 'Enregistrer un mouvement de stock', module: 'stock' },
+
+  // Ventes
+  { code: 'ventes.read', description: 'Consulter les ventes', module: 'ventes' },
+  { code: 'ventes.create', description: 'Créer des ventes', module: 'ventes' },
+  { code: 'ventes.cancel', description: 'Annuler les ventes', module: 'ventes' },
 ] as const;
 
 export type PermissionCode =

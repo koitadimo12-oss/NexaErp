@@ -11,11 +11,15 @@ import { TypeClient } from '../client.entity';
 
 export class CreateClientDto {
   @IsOptional()
-  @IsEnum(TypeClient, { message: 'Type de client invalide.' })
+  @IsEnum(TypeClient, {
+    message: 'Type de client invalide.',
+  })
   typeClient?: TypeClient;
 
   @IsString()
-  @IsNotEmpty({ message: 'Le nom est obligatoire.' })
+  @IsNotEmpty({
+    message: 'Le nom est obligatoire.',
+  })
   @MaxLength(100)
   nom: string;
 
@@ -30,7 +34,9 @@ export class CreateClientDto {
   raisonSociale?: string;
 
   @IsOptional()
-  @IsEmail({}, { message: 'Adresse e-mail invalide.' })
+  @IsEmail({}, {
+    message: 'Adresse e-mail invalide.',
+  })
   @MaxLength(150)
   email?: string;
 

@@ -3,9 +3,11 @@ import {
   UnauthorizedException,
   InternalServerErrorException,
 } from '@nestjs/common';
+
 import { InjectRepository } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
+
 import * as argon2 from 'argon2';
 import { randomInt } from 'crypto';
 
@@ -78,75 +80,87 @@ export class PlatformAuthService {
     };
   }
 
-  // Vérifie le code OTP et délivre le JWT.
+  // Vérifie le code OTP de manière transactionnelle.
   async verifyOtp(email: string, code: string) {
     const normalizedEmail = email.trim().toLowerCase();
 
-    const superAdmin = await this.superAdminRepository.findOne({
-      where: { email: normalizedEmail },
-    });
+    const resultat = await this.superAdminRepository.manager.transaction(
+      async (manager) => {
+        const repository = manager.getRepository(SuperAdmin);
 
-    if (
-      !superAdmin ||
-      !superAdmin.isActive ||
-      !superAdmin.otpHash ||
-      !superAdmin.otpExpiresAt
-    ) {
-      throw new UnauthorizedException(
-        'Code de vérification invalide ou expiré.',
-      );
-    }
+        const superAdmin = await repository.findOne({
+          where: { email: normalizedEmail },
+          lock: { mode: 'pessimistic_write' },
+        });
 
-    if (superAdmin.otpExpiresAt.getTime() <= Date.now()) {
-      superAdmin.otpHash = null;
-      superAdmin.otpExpiresAt = null;
-      superAdmin.otpAttempts = 0;
+        if (!superAdmin || !superAdmin.isActive) {
+          return { error: 'Code de vérification invalide ou expiré.' };
+        }
 
-      await this.superAdminRepository.save(superAdmin);
+        if (!superAdmin.otpHash || !superAdmin.otpExpiresAt) {
+          return { error: 'Code de vérification invalide ou expiré.' };
+        }
 
-      throw new UnauthorizedException(
-        'Le code de vérification a expiré.',
-      );
-    }
+        if (superAdmin.otpExpiresAt.getTime() <= Date.now()) {
+          superAdmin.otpHash = null;
+          superAdmin.otpExpiresAt = null;
+          superAdmin.otpAttempts = 0;
 
-    if (superAdmin.otpAttempts >= 5) {
-      throw new UnauthorizedException(
-        'Nombre maximal de tentatives atteint. Demandez un nouveau code.',
-      );
-    }
+          await repository.save(superAdmin);
 
-    const codeValide = await argon2.verify(
-      superAdmin.otpHash,
-      code,
-    );
+          return { error: 'Le code de vérification a expiré.' };
+        }
 
-    if (!codeValide) {
-      superAdmin.otpAttempts += 1;
+        if (superAdmin.otpAttempts >= 5) {
+          return {
+            error: 'Nombre maximal de tentatives atteint. Demandez un nouveau code.',
+          };
+        }
 
-      if (superAdmin.otpAttempts >= 5) {
+        const codeValide = await argon2.verify(
+          superAdmin.otpHash,
+          code,
+        );
+
+        if (!codeValide) {
+          superAdmin.otpAttempts += 1;
+
+          if (superAdmin.otpAttempts >= 5) {
+            superAdmin.otpHash = null;
+            superAdmin.otpExpiresAt = null;
+            superAdmin.otpAttempts = 0;
+          }
+
+          await repository.save(superAdmin);
+
+          return { error: 'Code de vérification incorrect.' };
+        }
+
+        // Supprime définitivement le code après utilisation.
         superAdmin.otpHash = null;
         superAdmin.otpExpiresAt = null;
         superAdmin.otpAttempts = 0;
-      }
+        superAdmin.lastLoginAt = new Date();
 
-      await this.superAdminRepository.save(superAdmin);
+        await repository.save(superAdmin);
 
-      throw new UnauthorizedException(
-        'Code de vérification incorrect.',
-      );
+        return {
+          admin: {
+            id: superAdmin.id,
+            email: superAdmin.email,
+            name: superAdmin.name,
+          },
+        };
+      },
+    );
+
+    if ('error' in resultat) {
+      throw new UnauthorizedException(resultat.error);
     }
 
-    // Le code est supprimé après utilisation.
-    superAdmin.otpHash = null;
-    superAdmin.otpExpiresAt = null;
-    superAdmin.otpAttempts = 0;
-    superAdmin.lastLoginAt = new Date();
-
-    await this.superAdminRepository.save(superAdmin);
-
     const payload = {
-      sub: superAdmin.id,
-      email: superAdmin.email,
+      sub: resultat.admin.id,
+      email: resultat.admin.email,
       scope: 'platform',
     };
 
@@ -155,11 +169,7 @@ export class PlatformAuthService {
     return {
       accessToken,
       tokenType: 'Bearer',
-      admin: {
-        id: superAdmin.id,
-        email: superAdmin.email,
-        name: superAdmin.name,
-      },
+      admin: resultat.admin,
     };
   }
 }

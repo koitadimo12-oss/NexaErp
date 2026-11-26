@@ -4,6 +4,7 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  Index,
 } from 'typeorm';
 
 export enum TypeClient {
@@ -12,6 +13,7 @@ export enum TypeClient {
 }
 
 @Entity('clients')
+@Index(['entrepriseId', 'email'])
 export class Client {
   @PrimaryGeneratedColumn('uuid')
   id: string;

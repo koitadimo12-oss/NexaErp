@@ -13,10 +13,13 @@ import {
 } from '@nestjs/common';
 
 import { PlatformJwtAuthGuard } from '../../platform-auth/platform-jwt-auth.guard';
+
 import { CompaniesAdminService } from './companies-admin.service';
 import { KycService } from '../kyc/kyc.service';
+
 import { RejectKycDto } from './dto/reject-kyc.dto';
 import { SuspendCompanyDto } from './dto/suspend-company.dto';
+import { ConfirmPaymentDto } from '../dto/confirm-payment.dto';
 
 @Controller('platform/companies')
 @UseGuards(PlatformJwtAuthGuard)
@@ -85,13 +88,14 @@ export class CompaniesAdminController {
     return this.companiesAdminService.approveKyc(id);
   }
 
-  // Active une entreprise et démarre son essai gratuit.
-  @Post(':id/activate')
+  // Confirme le paiement et active l'abonnement pour 30 jours.
+  @Post(':id/confirm-payment')
   @HttpCode(HttpStatus.OK)
-  activateCompany(
+  confirmPayment(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ConfirmPaymentDto,
   ) {
-    return this.companiesAdminService.activateCompany(id);
+    return this.companiesAdminService.confirmPayment(id, dto);
   }
 
   // Rejette le dossier KYC.
@@ -114,7 +118,7 @@ export class CompaniesAdminController {
     return this.companiesAdminService.suspendCompany(id, dto);
   }
 
-  // Réactive une entreprise suspendue.
+  // Réactive une entreprise si son abonnement est toujours valide.
   @Post(':id/reactivate')
   @HttpCode(HttpStatus.OK)
   reactivateCompany(

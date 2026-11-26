@@ -1,10 +1,11 @@
-
 import {
   Injectable,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+
 import { randomUUID } from 'crypto';
+import { In } from 'typeorm';
 
 import { TenantConnectionService } from '../database/tenant-connection.service';
 import { Client } from '../clients/client.entity';
@@ -20,6 +21,27 @@ export class VentesService {
   constructor(
     private readonly tenantConnectionService: TenantConnectionService,
   ) {}
+
+  // Convertit un montant en centimes pour éviter les erreurs décimales.
+  private toCents(montant: number): number {
+    if (!Number.isFinite(montant) || montant < 0) {
+      throw new BadRequestException('Montant invalide.');
+    }
+
+    return Math.round(montant * 100);
+  }
+
+  // Vérifie que le montant respecte la capacité de la colonne SQL.
+  private validateTotal(totalEnCentimes: number) {
+    if (
+      !Number.isSafeInteger(totalEnCentimes) ||
+      totalEnCentimes > 9999999999
+    ) {
+      throw new BadRequestException(
+        'Le montant total de la vente est trop élevé.',
+      );
+    }
+  }
 
   // Crée une vente et retire les quantités du stock.
   async create(
@@ -67,13 +89,16 @@ export class VentesService {
 
       const venteEnregistree = await venteRepository.save(vente);
 
-      let montantTotal = 0;
+      let montantTotalCentimes = 0;
       const lignes: LigneVente[] = [];
 
       for (const ligneDto of dto.lignes) {
-        if (ligneDto.quantite <= 0) {
+        if (
+          !Number.isInteger(ligneDto.quantite) ||
+          ligneDto.quantite <= 0
+        ) {
           throw new BadRequestException(
-            'La quantité vendue doit être supérieure à zéro.',
+            'La quantité vendue doit être un entier supérieur à zéro.',
           );
         }
 
@@ -111,11 +136,30 @@ export class VentesService {
           );
         }
 
+        const prixUnitaireCentimes = this.toCents(
+          Number(product.prixVente),
+        );
+
+        const totalLigneCentimes =
+          prixUnitaireCentimes * ligneDto.quantite;
+
+        if (!Number.isSafeInteger(totalLigneCentimes)) {
+          throw new BadRequestException(
+            `Montant invalide pour le produit ${product.nom}.`,
+          );
+        }
+
+        montantTotalCentimes += totalLigneCentimes;
+
+        this.validateTotal(montantTotalCentimes);
+
+        // Retire les quantités du stock.
         const ancienneQuantite = stock.quantite;
         stock.quantite -= ligneDto.quantite;
 
         await stockRepository.save(stock);
 
+        // Enregistre le mouvement de sortie.
         const mouvement = mouvementRepository.create({
           stockId: stock.id,
           type: 'SORTIE',
@@ -128,17 +172,13 @@ export class VentesService {
 
         await mouvementRepository.save(mouvement);
 
-        const prixUnitaire = Number(product.prixVente);
-        const totalLigne = prixUnitaire * ligneDto.quantite;
-
-        montantTotal += totalLigne;
-
+        // Prépare la ligne de vente.
         const ligne = ligneVenteRepository.create({
           venteId: venteEnregistree.id,
           productId: product.id,
           quantite: ligneDto.quantite,
-          prixUnitaire,
-          totalLigne,
+          prixUnitaire: prixUnitaireCentimes / 100,
+          totalLigne: totalLigneCentimes / 100,
         });
 
         lignes.push(ligne);
@@ -146,7 +186,8 @@ export class VentesService {
 
       await ligneVenteRepository.save(lignes);
 
-      venteEnregistree.montantTotal = montantTotal;
+      venteEnregistree.montantTotal =
+        montantTotalCentimes / 100;
 
       await venteRepository.save(venteEnregistree);
 
@@ -170,20 +211,31 @@ export class VentesService {
       order: { createdAt: 'DESC' },
     });
 
-    const resultats = [];
-
-    for (const vente of ventes) {
-      const lignes = await ligneVenteRepository.find({
-        where: { venteId: vente.id },
-      });
-
-      resultats.push({
-        ...vente,
-        lignes,
-      });
+    if (ventes.length === 0) {
+      return [];
     }
 
-    return resultats;
+    // Récupère toutes les lignes en une seule requête.
+    const lignes = await ligneVenteRepository.find({
+      where: {
+        venteId: In(ventes.map((vente) => vente.id)),
+      },
+    });
+
+    const lignesParVente = new Map<string, LigneVente[]>();
+
+    for (const ligne of lignes) {
+      const lignesExistantes = lignesParVente.get(ligne.venteId) ?? [];
+
+      lignesExistantes.push(ligne);
+
+      lignesParVente.set(ligne.venteId, lignesExistantes);
+    }
+
+    return ventes.map((vente) => ({
+      ...vente,
+      lignes: lignesParVente.get(vente.id) ?? [],
+    }));
   }
 
   // Récupère une vente précise de l'entreprise.
@@ -247,7 +299,18 @@ export class VentesService {
       }
 
       if (vente.statut === 'ANNULEE') {
-        throw new BadRequestException('Cette vente est déjà annulée.');
+        throw new BadRequestException(
+          'Cette vente est déjà annulée.',
+        );
+      }
+
+      if (
+        vente.statut !== 'EN_ATTENTE' &&
+        vente.statut !== 'VALIDEE'
+      ) {
+        throw new BadRequestException(
+          'Le statut de cette vente ne permet pas son annulation.',
+        );
       }
 
       const lignes = await ligneVenteRepository.find({
@@ -276,6 +339,7 @@ export class VentesService {
         }
 
         const ancienneQuantite = stock.quantite;
+
         stock.quantite += ligne.quantite;
 
         await stockRepository.save(stock);

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule } from '@nestjs/throttler';
+
 import { AuthModule } from './auth/auth.module';
 import { PlatformAuthModule } from './platform-auth/platform-auth.module';
 import { UsersModule } from './users/users.module';
@@ -10,6 +11,7 @@ import { RolesModule } from './roles/roles.module';
 import { DatabaseModule } from './database/database.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { MailModule } from './mail/mail.module';
+
 import { ClientsModule } from './clients/clients.module';
 import { FournisseursModule } from './fournisseurs/fournisseurs.module';
 import { CategoriesModule } from './categories/categories.module';
@@ -17,10 +19,10 @@ import { ProductsModule } from './products/product.module';
 import { VentesModule } from './ventes/vente.module';
 import { StockModule } from './stock/stock.module';
 import { AchatsModule } from './achats/achat.module';
+
 @Module({
   imports: [
-    
-    // Charge et valide les variables d'environnement.
+    // Configuration globale et validation des variables d'environnement.
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
@@ -42,6 +44,7 @@ import { AchatsModule } from './achats/achat.module';
           }
         }
 
+        // Vérification des clés JWT.
         if (variables.JWT_SECRET.length < 64) {
           throw new Error(
             'La clé JWT_SECRET doit contenir au moins 64 caractères.',
@@ -65,15 +68,16 @@ import { AchatsModule } from './achats/achat.module';
         return variables;
       },
     }),
-    // limite de t'entative
-    ThrottlerModule.forRoot([
-  {
-    ttl: 60000,
-    limit: 10,
-  },
-]),
 
-    // Configure la connexion à la base centrale.
+    // Limitation des requêtes abusives.
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 10,
+      },
+    ]),
+
+    // Connexion à la base de données centrale.
     TypeOrmModule.forRootAsync({
       name: 'central',
       imports: [ConfigModule],
@@ -91,14 +95,21 @@ import { AchatsModule } from './achats/achat.module';
       }),
     }),
 
+    // Modules principaux.
     DatabaseModule,
     SubscriptionsModule,
     MailModule,
+
+    // Authentification.
     AuthModule,
     PlatformAuthModule,
+
+    // Gestion des utilisateurs et entreprises.
     UsersModule,
     CompaniesModule,
     RolesModule,
+
+    // Modules ERP.
     ClientsModule,
     FournisseursModule,
     CategoriesModule,

@@ -12,7 +12,11 @@ import {
 
 import { VentesService } from './vente.service';
 import { CreateVenteDto } from './dto/create-vente.dto';
+
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+
 import { SubscriptionGuard } from '../subscriptions/guards/subscription.guard';
 import { RequireActiveSubscription } from '../subscriptions/decorators/require-active-subscription.decorator';
 
@@ -24,6 +28,8 @@ export class VentesController {
 
   // Crée une vente.
   @Post()
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('ventes.create')
   async create(@Body() dto: CreateVenteDto, @Req() req: any) {
     const user = req.user;
 
@@ -34,8 +40,10 @@ export class VentesController {
     );
   }
 
-  // Récupère toutes les ventes de l'entreprise.
+  // Consulte toutes les ventes.
   @Get()
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('ventes.read')
   async findAll(@Req() req: any) {
     const user = req.user;
 
@@ -45,8 +53,10 @@ export class VentesController {
     );
   }
 
-  // Récupère une vente.
+  // Consulte une vente.
   @Get(':id')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('ventes.read')
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: any,
@@ -62,6 +72,8 @@ export class VentesController {
 
   // Annule une vente.
   @Patch(':id/annuler')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('ventes.cancel')
   async cancel(
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: any,

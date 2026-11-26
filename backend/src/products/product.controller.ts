@@ -8,6 +8,7 @@ import {
   Param,
   Req,
   UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 
 import { ProductsService } from './products.service';
@@ -42,7 +43,7 @@ export class ProductsController {
   @Get(':productId')
   @RequirePermissions('products.read')
   findById(
-    @Param('productId') productId: string,
+    @Param('productId', ParseUUIDPipe) productId: string,
     @Req() req: any,
   ) {
     return this.productsService.findById(
@@ -68,7 +69,7 @@ export class ProductsController {
   @Put(':productId')
   @RequirePermissions('products.update')
   update(
-    @Param('productId') productId: string,
+    @Param('productId', ParseUUIDPipe) productId: string,
     @Body() dto: UpdateProductDto,
     @Req() req: any,
   ) {
@@ -83,7 +84,7 @@ export class ProductsController {
   @Delete(':productId')
   @RequirePermissions('products.delete')
   remove(
-    @Param('productId') productId: string,
+    @Param('productId', ParseUUIDPipe) productId: string,
     @Req() req: any,
   ) {
     return this.productsService.remove(

@@ -9,6 +9,7 @@ import {
   UploadedFile,
   UseGuards,
   UseInterceptors,
+  ParseEnumPipe,
 } from '@nestjs/common';
 
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -70,7 +71,8 @@ export class CompaniesController {
   uploadKycDocument(
     @CurrentUser() user: { entrepriseId: string },
     @UploadedFile() file: Express.Multer.File,
-    @Body('documentType') documentType: KycDocumentType,
+    @Body('documentType', new ParseEnumPipe(KycDocumentType))
+    documentType: KycDocumentType,
   ) {
     return this.kycService.uploadDocument(
       user.entrepriseId,

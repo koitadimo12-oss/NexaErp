@@ -3,9 +3,10 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { SuspendCompanyDto } from './dto/suspend-company.dto';
+
 import {
   Company,
   CompanyStatus,
@@ -14,7 +15,10 @@ import {
 } from '../company.entity';
 
 import { KycDocument } from '../kyc-document.entity';
+
 import { RejectKycDto } from './dto/reject-kyc.dto';
+import { SuspendCompanyDto } from './dto/suspend-company.dto';
+import { ConfirmPaymentDto } from '../dto/confirm-payment.dto';
 
 @Injectable()
 export class CompaniesAdminService {
@@ -34,17 +38,27 @@ export class CompaniesAdminService {
       slug: entreprise.slug,
       email: entreprise.email,
       phone: entreprise.phone,
+
       status: entreprise.status,
       isActive: entreprise.isActive,
+
       kycStatus: entreprise.kycStatus,
       kycValidatedAt: entreprise.kycValidatedAt,
       kycRejectionReason: entreprise.kycRejectionReason,
+
       subscriptionStatus: entreprise.subscriptionStatus,
       trialStartedAt: entreprise.trialStartedAt,
       trialEndsAt: entreprise.trialEndsAt,
+
+      subscriptionStartedAt: entreprise.subscriptionStartedAt,
+      subscriptionEndsAt: entreprise.subscriptionEndsAt,
+      paymentConfirmedAt: entreprise.paymentConfirmedAt,
+      paymentReference: entreprise.paymentReference,
+
       activatedAt: entreprise.activatedAt,
       suspendedAt: entreprise.suspendedAt,
       suspensionReason: entreprise.suspensionReason,
+
       updatedAt: entreprise.updatedAt,
     };
   }
@@ -69,18 +83,30 @@ export class CompaniesAdminService {
           slug: true,
           email: true,
           phone: true,
+
           status: true,
+          isActive: true,
           kycStatus: true,
+
           subscriptionStatus: true,
           trialStartedAt: true,
           trialEndsAt: true,
+
+          subscriptionStartedAt: true,
+          subscriptionEndsAt: true,
+          paymentConfirmedAt: true,
+          paymentReference: true,
+
           activatedAt: true,
           suspendedAt: true,
+
           createdAt: true,
         },
+
         order: {
           createdAt: 'DESC',
         },
+
         skip: (pageValide - 1) * limiteValide,
         take: limiteValide,
       });
@@ -100,6 +126,7 @@ export class CompaniesAdminService {
   async findOne(companyId: string) {
     const entreprise = await this.companyRepository.findOne({
       where: { id: companyId },
+
       select: {
         id: true,
         name: true,
@@ -109,18 +136,28 @@ export class CompaniesAdminService {
         phone: true,
         email: true,
         language: true,
+
         status: true,
+        isActive: true,
+
         kycStatus: true,
         kycSubmittedAt: true,
         kycValidatedAt: true,
         kycRejectionReason: true,
+
         subscriptionStatus: true,
         trialStartedAt: true,
         trialEndsAt: true,
+
+        subscriptionStartedAt: true,
+        subscriptionEndsAt: true,
+        paymentConfirmedAt: true,
+        paymentReference: true,
+
         activatedAt: true,
         suspendedAt: true,
         suspensionReason: true,
-        isActive: true,
+
         createdAt: true,
         updatedAt: true,
       },
@@ -137,6 +174,7 @@ export class CompaniesAdminService {
   async findKycDocuments(companyId: string) {
     const entreprise = await this.companyRepository.findOne({
       where: { id: companyId },
+
       select: {
         id: true,
         name: true,
@@ -149,6 +187,7 @@ export class CompaniesAdminService {
 
     const documents = await this.documentRepository.find({
       where: { companyId },
+
       select: {
         id: true,
         documentType: true,
@@ -157,6 +196,7 @@ export class CompaniesAdminService {
         fileSize: true,
         createdAt: true,
       },
+
       order: {
         createdAt: 'DESC',
       },
@@ -246,72 +286,71 @@ export class CompaniesAdminService {
     );
   }
 
- 
-  // Active une entreprise en attente et démarre son essai gratuit de 30 jours.
-async activateCompany(companyId: string) {
-  return this.companyRepository.manager.transaction(
-    async (manager) => {
-      const repository = manager.getRepository(Company);
+  // Confirme le paiement et active un abonnement de 30 jours.
+  async confirmPayment(
+    companyId: string,
+    dto: ConfirmPaymentDto,
+  ) {
+    return this.companyRepository.manager.transaction(
+      async (manager) => {
+        const repository = manager.getRepository(Company);
 
-      const entreprise = await repository.findOne({
-        where: { id: companyId },
-        lock: { mode: 'pessimistic_write' },
-      });
+        const entreprise = await repository.findOne({
+          where: { id: companyId },
+          lock: { mode: 'pessimistic_write' },
+        });
 
-      if (!entreprise) {
-        throw new NotFoundException('Entreprise introuvable.');
-      }
+        if (!entreprise) {
+          throw new NotFoundException('Entreprise introuvable.');
+        }
 
-      // Vérifie que le dossier KYC est approuvé.
-      if (entreprise.kycStatus !== KycStatus.APPROVED) {
-        throw new BadRequestException(
-          'Le dossier KYC doit être approuvé avant activation.',
-        );
-      }
+        if (entreprise.kycStatus !== KycStatus.APPROVED) {
+          throw new BadRequestException(
+            'Le dossier KYC doit être approuvé avant de confirmer le paiement.',
+          );
+        }
 
-      // Seule une entreprise en attente peut être activée.
-      if (
-        entreprise.status !== CompanyStatus.PENDING ||
-        entreprise.isActive
-      ) {
-        throw new BadRequestException(
-          'Seule une entreprise en attente peut être activée.',
-        );
-      }
+        if (
+          entreprise.status !== CompanyStatus.ACTIVE ||
+          !entreprise.isActive
+        ) {
+          throw new BadRequestException(
+            'Cette entreprise doit être administrativement active.',
+          );
+        }
 
-      // Empêche une deuxième activation ou un nouvel essai gratuit.
-      if (
-        entreprise.subscriptionStatus !==
-          SubscriptionStatus.NOT_STARTED ||
-        entreprise.activatedAt !== null
-      ) {
-        throw new BadRequestException(
-          'Cette entreprise a déjà été activée ou possède un abonnement.',
-        );
-      }
+        if (
+          entreprise.subscriptionStatus === SubscriptionStatus.ACTIVE &&
+          entreprise.subscriptionEndsAt &&
+          entreprise.subscriptionEndsAt > new Date()
+        ) {
+          throw new BadRequestException(
+            'Un abonnement payant est déjà actif.',
+          );
+        }
 
-      const maintenant = new Date();
+        const maintenant = new Date();
 
-      const finEssai = new Date(maintenant);
-      finEssai.setDate(finEssai.getDate() + 30);
+        const finAbonnement = new Date(maintenant);
+        finAbonnement.setDate(finAbonnement.getDate() + 30);
 
-      entreprise.status = CompanyStatus.ACTIVE;
-      entreprise.isActive = true;
-      entreprise.subscriptionStatus = SubscriptionStatus.TRIAL;
-      entreprise.trialStartedAt = maintenant;
-      entreprise.trialEndsAt = finEssai;
-      entreprise.activatedAt = maintenant;
-      entreprise.suspendedAt = null;
-      entreprise.suspensionReason = null;
+        entreprise.subscriptionStatus = SubscriptionStatus.ACTIVE;
+        entreprise.subscriptionStartedAt = maintenant;
+        entreprise.subscriptionEndsAt = finAbonnement;
+        entreprise.paymentConfirmedAt = maintenant;
 
-      const entrepriseEnregistree =
-        await repository.save(entreprise);
+        entreprise.paymentReference =
+          dto.paymentReference?.trim() || null;
 
-      return this.formatCompanyResponse(entrepriseEnregistree);
-    },
-  );
-}
-    // Suspend une entreprise avec un motif obligatoire.
+        const entrepriseEnregistree =
+          await repository.save(entreprise);
+
+        return this.formatCompanyResponse(entrepriseEnregistree);
+      },
+    );
+  }
+
+  // Suspend une entreprise avec un motif obligatoire.
   async suspendCompany(
     companyId: string,
     dto: SuspendCompanyDto,
@@ -358,7 +397,8 @@ async activateCompany(companyId: string) {
       },
     );
   }
-    // Réactive une entreprise suspendue sans renouveler son abonnement.
+
+  // Réactive une entreprise suspendue sans renouveler son abonnement.
   async reactivateCompany(companyId: string) {
     return this.companyRepository.manager.transaction(
       async (manager) => {
@@ -385,14 +425,31 @@ async activateCompany(companyId: string) {
           );
         }
 
+        const maintenant = new Date();
+
+        let abonnementValide = false;
+
+        // Vérifie si l'essai gratuit est encore valide.
         if (
-          entreprise.subscriptionStatus ===
-          SubscriptionStatus.NOT_STARTED ||
-          entreprise.subscriptionStatus ===
-          SubscriptionStatus.CANCELLED
+          entreprise.subscriptionStatus === SubscriptionStatus.TRIAL &&
+          entreprise.trialEndsAt &&
+          entreprise.trialEndsAt > maintenant
         ) {
+          abonnementValide = true;
+        }
+
+        // Vérifie si l'abonnement payant est encore valide.
+        if (
+          entreprise.subscriptionStatus === SubscriptionStatus.ACTIVE &&
+          entreprise.subscriptionEndsAt &&
+          entreprise.subscriptionEndsAt > maintenant
+        ) {
+          abonnementValide = true;
+        }
+
+        if (!abonnementValide) {
           throw new BadRequestException(
-            'L’abonnement de cette entreprise ne permet pas sa réactivation.',
+            'L’abonnement est expiré ou invalide. Un paiement doit être confirmé avant de rétablir l’accès.',
           );
         }
 

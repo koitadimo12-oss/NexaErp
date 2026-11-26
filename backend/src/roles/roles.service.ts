@@ -34,11 +34,14 @@ export class RolesService {
   // Récupère le dépôt des rôles de l'entreprise.
   private async getRoleRepository(entrepriseId: string) {
     const entreprise = await this.companyRepository.findOne({
-      where: { id: entrepriseId },
+      where: {
+        id: entrepriseId,
+        isActive: true,
+      },
     });
 
     if (!entreprise) {
-      throw new NotFoundException('Entreprise introuvable.');
+      throw new NotFoundException('Entreprise introuvable ou inactive.');
     }
 
     const connexion = await this.tenantConnectionService.getConnection(
@@ -77,7 +80,7 @@ export class RolesService {
     return utilisateur.role.permissions ?? [];
   }
 
-  // Vérifie les permissions demandées.
+  // Vérifie que les permissions existent.
   private validatePermissions(permissions: string[]) {
     const permissionsAutorisees = AVAILABLE_PERMISSIONS.map(
       (permission) => permission.code,
@@ -102,7 +105,7 @@ export class RolesService {
     permissionsDemandees: string[],
     permissionsUtilisateur: string[],
   ) {
-    // L'ADMIN peut attribuer toutes les permissions disponibles.
+    // L'administrateur disposant de toutes les permissions peut les attribuer.
     if (permissionsUtilisateur.includes('*')) {
       return;
     }
@@ -307,6 +310,7 @@ export class RolesService {
       .count({
         where: {
           role: { id },
+          entrepriseId,
         },
       });
 

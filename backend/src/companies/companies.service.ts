@@ -43,7 +43,6 @@ export class CompaniesService {
   ): Promise<Company> {
     const company = await this.findMyCompany(entrepriseId);
 
-    // Modifie uniquement les champs autorisés.
     if (updateCompanyDto.name !== undefined) {
       company.name = updateCompanyDto.name;
     }
@@ -67,11 +66,10 @@ export class CompaniesService {
     return this.companyRepository.save(company);
   }
 
-  // Démarre l'essai gratuit de 30 jours.
+  // Démarre l'essai gratuit de 30 jours une seule fois.
   async startTrial(entrepriseId: string): Promise<Company> {
     const entreprise = await this.findMyCompany(entrepriseId);
 
-    // Refuse les entreprises suspendues ou rejetées.
     if (
       entreprise.status === CompanyStatus.SUSPENDED ||
       entreprise.status === CompanyStatus.REJECTED
@@ -81,7 +79,6 @@ export class CompaniesService {
       );
     }
 
-    // Refuse un essai déjà démarré ou un abonnement déjà utilisé.
     if (
       entreprise.subscriptionStatus !==
         SubscriptionStatus.NOT_STARTED ||
@@ -93,13 +90,11 @@ export class CompaniesService {
       );
     }
 
-    // Prépare les dates de l'essai.
     const dateDebut = new Date();
     const dateFin = new Date(dateDebut);
 
     dateFin.setDate(dateFin.getDate() + 30);
 
-    // Effectue une mise à jour conditionnelle en base centrale.
     const resultat = await this.companyRepository
       .createQueryBuilder()
       .update(Company)
@@ -127,7 +122,6 @@ export class CompaniesService {
       })
       .execute();
 
-    // Vérifie si la mise à jour a réellement été effectuée.
     if (resultat.affected !== 1) {
       throw new ConflictException(
         'Impossible de démarrer l’essai. Vérifiez le statut de votre entreprise.',
