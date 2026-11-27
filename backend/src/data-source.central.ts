@@ -20,6 +20,7 @@ export default new DataSource({
   entities: [
     join(__dirname, 'companies', '*.entity{.ts,.js}'),
     join(__dirname, 'platform-auth', '*.entity{.ts,.js}'),
+    join(__dirname, 'payments', '*.entity{.ts,.js}'),
   ],
 
   // Charge uniquement les migrations centrales.

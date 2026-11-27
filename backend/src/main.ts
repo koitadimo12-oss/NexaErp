@@ -6,7 +6,9 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   // Initialise l'application NestJS.
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, {
+  rawBody: true,
+});
 
   // Active les protections HTTP.
   app.use(helmet());

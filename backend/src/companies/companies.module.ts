@@ -6,6 +6,7 @@ import { PlatformAuthModule } from '../platform-auth/platform-auth.module';
 
 import { Company } from './company.entity';
 import { KycDocument } from './kyc-document.entity';
+import { Payment } from '../payments/payement.entity';
 
 import { CompaniesController } from './companies.controller';
 import { CompaniesService } from './companies.service';
@@ -16,7 +17,10 @@ import { CompaniesAdminService } from './admin/companies-admin.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Company, KycDocument], 'central'),
+    TypeOrmModule.forFeature(
+      [Company, KycDocument, Payment],
+      'central',
+    ),
     AuthModule,
     PlatformAuthModule,
   ],

@@ -19,6 +19,7 @@ import { ProductsModule } from './products/product.module';
 import { VentesModule } from './ventes/vente.module';
 import { StockModule } from './stock/stock.module';
 import { AchatsModule } from './achats/achat.module';
+import { PaymentsModule } from './payments/payements.module';
 
 @Module({
   imports: [
@@ -117,6 +118,7 @@ import { AchatsModule } from './achats/achat.module';
     VentesModule,
     StockModule,
     AchatsModule,
+    PaymentsModule,
   ],
 })
 export class AppModule {}

@@ -16,6 +16,11 @@ import {
 
 import { KycDocument } from '../kyc-document.entity';
 
+import {
+  Payment,
+  PaymentStatus,
+} from '../../payments/payement.entity';
+
 import { RejectKycDto } from './dto/reject-kyc.dto';
 import { SuspendCompanyDto } from './dto/suspend-company.dto';
 import { ConfirmPaymentDto } from '../dto/confirm-payment.dto';
@@ -286,16 +291,18 @@ export class CompaniesAdminService {
     );
   }
 
-  // Confirme le paiement et active un abonnement de 30 jours.
+  // Confirme un paiement précis et active l'abonnement pour 30 jours.
   async confirmPayment(
     companyId: string,
     dto: ConfirmPaymentDto,
   ) {
     return this.companyRepository.manager.transaction(
       async (manager) => {
-        const repository = manager.getRepository(Company);
+        const companyRepository = manager.getRepository(Company);
+        const paymentRepository = manager.getRepository(Payment);
 
-        const entreprise = await repository.findOne({
+        // Recherche et verrouille l'entreprise.
+        const entreprise = await companyRepository.findOne({
           where: { id: companyId },
           lock: { mode: 'pessimistic_write' },
         });
@@ -304,12 +311,14 @@ export class CompaniesAdminService {
           throw new NotFoundException('Entreprise introuvable.');
         }
 
+        // Vérifie que le dossier KYC est approuvé.
         if (entreprise.kycStatus !== KycStatus.APPROVED) {
           throw new BadRequestException(
             'Le dossier KYC doit être approuvé avant de confirmer le paiement.',
           );
         }
 
+        // Vérifie que l'entreprise est administrativement active.
         if (
           entreprise.status !== CompanyStatus.ACTIVE ||
           !entreprise.isActive
@@ -319,6 +328,7 @@ export class CompaniesAdminService {
           );
         }
 
+        // Empêche une double activation.
         if (
           entreprise.subscriptionStatus === SubscriptionStatus.ACTIVE &&
           entreprise.subscriptionEndsAt &&
@@ -329,23 +339,67 @@ export class CompaniesAdminService {
           );
         }
 
+        // Recherche le paiement de cette entreprise.
+        const paiement = await paymentRepository.findOne({
+          where: {
+            id: dto.paymentId,
+            entrepriseId: companyId,
+          },
+          lock: { mode: 'pessimistic_write' },
+        });
+
+        if (!paiement) {
+          throw new NotFoundException(
+            'Demande de paiement introuvable pour cette entreprise.',
+          );
+        }
+
+        // Seul un paiement en attente peut être confirmé.
+        if (paiement.status !== PaymentStatus.PENDING) {
+          throw new BadRequestException(
+            'Ce paiement ne peut plus être confirmé.',
+          );
+        }
+
         const maintenant = new Date();
 
         const finAbonnement = new Date(maintenant);
         finAbonnement.setDate(finAbonnement.getDate() + 30);
 
+        // Met à jour le paiement.
+        paiement.status = PaymentStatus.SUCCESS;
+        paiement.paidAt = maintenant;
+
+        if (dto.paymentReference?.trim()) {
+          paiement.paymentReference = dto.paymentReference.trim();
+        }
+
+        await paymentRepository.save(paiement);
+
+        // Active l'abonnement.
         entreprise.subscriptionStatus = SubscriptionStatus.ACTIVE;
         entreprise.subscriptionStartedAt = maintenant;
         entreprise.subscriptionEndsAt = finAbonnement;
         entreprise.paymentConfirmedAt = maintenant;
-
-        entreprise.paymentReference =
-          dto.paymentReference?.trim() || null;
+        entreprise.paymentReference = paiement.paymentReference;
 
         const entrepriseEnregistree =
-          await repository.save(entreprise);
+          await companyRepository.save(entreprise);
 
-        return this.formatCompanyResponse(entrepriseEnregistree);
+        return {
+          entreprise: this.formatCompanyResponse(entrepriseEnregistree),
+
+          paiement: {
+            id: paiement.id,
+            orderId: paiement.orderId,
+            status: paiement.status,
+            amount: paiement.amount,
+            currency: paiement.currency,
+            paymentMethod: paiement.paymentMethod,
+            paymentReference: paiement.paymentReference,
+            paidAt: paiement.paidAt,
+          },
+        };
       },
     );
   }
