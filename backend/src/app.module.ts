@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
 
 import { AuthModule } from './auth/auth.module';
 import { PlatformAuthModule } from './platform-auth/platform-auth.module';
@@ -119,6 +120,14 @@ import { PaymentsModule } from './payments/payements.module';
     StockModule,
     AchatsModule,
     PaymentsModule,
+  ],
+
+  // Activation globale de la limitation des requêtes.
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
   ],
 })
 export class AppModule {}

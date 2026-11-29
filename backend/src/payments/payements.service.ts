@@ -1,3 +1,4 @@
+
 import {
   Injectable,
   BadRequestException,
@@ -10,10 +11,13 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import { randomUUID } from 'crypto';
+
 import {
   Payment,
   PaymentStatus,
   PaymentMethod,
+  SubscriptionPlan,
 } from './payement.entity';
 
 import {
@@ -25,11 +29,22 @@ import {
 
 import { CreatePaymentDto } from './dto/create-payment.dto';
 
-// Tarif mensuel de l'abonnement NexaERP.
-const SUBSCRIPTION_PRICE = 15000;
+// Configuration des abonnements NexaERP.
+const SUBSCRIPTION_PLANS = {
+  [SubscriptionPlan.MONTHLY]: {
+    price: 3000,
+    durationDays: 30,
+    name: 'Abonnement NexaERP mensuel',
+    description: 'Abonnement mensuel NexaERP - 30 jours.',
+  },
 
-// Durée de l'abonnement : 30 jours.
-const SUBSCRIPTION_DURATION_DAYS = 30;
+  [SubscriptionPlan.YEARLY]: {
+    price: 15000,
+    durationDays: 365,
+    name: 'Abonnement NexaERP annuel',
+    description: 'Abonnement annuel NexaERP - 365 jours.',
+  },
+};
 
 // URL de l'API NabooPay.
 const NABOOPAY_API_URL =
@@ -44,7 +59,7 @@ export class PaymentsService {
     private readonly configService: ConfigService,
   ) {}
 
-  // Création d'un paiement réel avec NabooPay.
+  // Création d'un paiement avec NabooPay.
   async createPayment(
     entrepriseId: string,
     dto: CreatePaymentDto,
@@ -55,6 +70,30 @@ export class PaymentsService {
       );
     }
 
+    // Vérification du moyen de paiement.
+    const methodePaiement =
+      dto.paymentMethod === PaymentMethod.WAVE
+        ? 'wave'
+        : dto.paymentMethod === PaymentMethod.ORANGE_MONEY
+          ? 'orange_money'
+          : null;
+
+    if (!methodePaiement) {
+      throw new BadRequestException(
+        'Visa et Mastercard sont temporairement indisponibles. Veuillez utiliser Wave ou Orange Money.',
+      );
+    }
+
+    // Vérification de la formule.
+    const formule = SUBSCRIPTION_PLANS[dto.plan];
+
+    if (!formule) {
+      throw new BadRequestException(
+        'Formule d’abonnement invalide.',
+      );
+    }
+
+    // Récupération de la configuration NabooPay.
     const apiKey = this.configService.get<string>(
       'NABOOPAY_API_KEY',
     );
@@ -145,14 +184,19 @@ export class PaymentsService {
           );
         }
 
-        // Création de la référence interne NexaERP.
+        // Création du paiement NexaERP.
         const nouveauPaiement = paymentRepository.create({
           entrepriseId,
-          orderId: `NEXA-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+
+          orderId: `NEXA-${randomUUID()}`,
+
           paymentMethod: dto.paymentMethod,
+          plan: dto.plan,
           provider: 'NABOOPAY',
-          amount: SUBSCRIPTION_PRICE,
+
+          amount: formule.price,
           currency: 'XOF',
+
           status: PaymentStatus.PENDING,
           checkoutUrl: null,
           paymentReference: null,
@@ -165,34 +209,22 @@ export class PaymentsService {
     );
 
     try {
-      // Conversion du moyen de paiement au format NabooPay.
-      const methodePaiement =
-        dto.paymentMethod === PaymentMethod.WAVE
-          ? 'wave'
-          : dto.paymentMethod === PaymentMethod.ORANGE_MONEY
-            ? 'orange_money'
-            : null;
-
-      if (!methodePaiement) {
-        throw new BadRequestException(
-          'Ce moyen de paiement n’est pas encore pris en charge.',
-        );
-      }
-
       // Préparation de la requête NabooPay.
       const payload = {
         method_of_payment: [methodePaiement],
 
         products: [
           {
-            name: 'Abonnement NexaERP - 30 jours',
-            price: SUBSCRIPTION_PRICE,
+            name: formule.name,
+            price: formule.price,
             quantity: 1,
-            description: 'Abonnement mensuel NexaERP.',
+            description: formule.description,
           },
         ],
 
+        // Les frais sont supportés par NexaERP.
         fees_customer_side: false,
+
         is_escrow: false,
         is_merchant: false,
 
@@ -221,7 +253,7 @@ export class PaymentsService {
         message?: string;
       };
 
-      // Gestion des erreurs retournées par NabooPay.
+      // Gestion des erreurs NabooPay.
       if (!response.ok) {
         throw new Error(
           resultat.error ||
@@ -232,8 +264,10 @@ export class PaymentsService {
 
       // Vérification de la réponse.
       if (
-        !resultat.order_id ||
-        !resultat.checkout_url
+        typeof resultat.order_id !== 'string' ||
+        !resultat.order_id.trim() ||
+        typeof resultat.checkout_url !== 'string' ||
+        !resultat.checkout_url.trim()
       ) {
         throw new Error(
           'Réponse NabooPay invalide : identifiant ou URL manquant.',
@@ -246,15 +280,11 @@ export class PaymentsService {
 
       return await this.paymentRepository.save(payment);
     } catch (error) {
-      // Une erreur de création ne doit jamais laisser
-      // un paiement bloqué indéfiniment en attente.
+      // Un paiement impossible à créer ne doit pas
+      // rester bloqué en attente.
       payment.status = PaymentStatus.FAILED;
 
       await this.paymentRepository.save(payment);
-
-      if (error instanceof BadRequestException) {
-        throw error;
-      }
 
       throw new BadGatewayException(
         error instanceof Error
@@ -273,32 +303,23 @@ export class PaymentsService {
     selected_payment_method?: string;
     paid_at?: string;
   }): Promise<{ message: string }> {
-    
-// Vérification des données essentielles.
-if (
-  !payload.order_id ||
-  payload.transaction_status !== 'paid'
-) {
-  return {
-    message: 'Notification ignorée.',
-  };
-}
 
-// Ignorer les paiements de test NabooPay.
-// Ces notifications ne doivent jamais activer un abonnement.
-if (payload.order_id.startsWith('TEST_')) {
-  return {
-    message: 'Notification de test reçue. Aucun abonnement activé.',
-  };
-}
-    // Vérification du montant et de la devise.
+    // Vérification des données essentielles.
     if (
-      payload.amount !== SUBSCRIPTION_PRICE ||
-      payload.currency !== 'XOF'
+      typeof payload.order_id !== 'string' ||
+      !payload.order_id.trim() ||
+      payload.transaction_status !== 'paid'
     ) {
-      throw new BadRequestException(
-        'Montant ou devise du paiement invalide.',
-      );
+      return {
+        message: 'Notification ignorée.',
+      };
+    }
+
+    // Ignorer les paiements de test.
+    if (payload.order_id.startsWith('TEST_')) {
+      return {
+        message: 'Notification de test reçue. Aucun abonnement activé.',
+      };
     }
 
     // Traitement dans une transaction SQL.
@@ -336,17 +357,52 @@ if (payload.order_id.startsWith('TEST_')) {
           );
         }
 
-        // Vérification du montant enregistré en base.
-        if (
-          paiement.amount !== SUBSCRIPTION_PRICE ||
-          paiement.currency !== 'XOF'
-        ) {
+        // Vérification de la formule enregistrée.
+        const formule = SUBSCRIPTION_PLANS[paiement.plan];
+
+        if (!formule) {
           throw new BadRequestException(
-            'Les données du paiement en base sont invalides.',
+            'Formule d’abonnement enregistrée invalide.',
           );
         }
 
-        // Recherche et verrouillage de l'entreprise.
+        // Vérification du montant et de la devise.
+        if (
+          typeof payload.amount !== 'number' ||
+          !Number.isFinite(payload.amount) ||
+          payload.amount !== paiement.amount ||
+          paiement.amount !== formule.price ||
+          payload.currency !== paiement.currency ||
+          paiement.currency !== 'XOF'
+        ) {
+          throw new BadRequestException(
+            'Montant ou devise du paiement invalide.',
+          );
+        }
+
+        // Vérification du moyen de paiement.
+        const moyenPaiement =
+          payload.selected_payment_method?.toLowerCase();
+
+        const methodeConfirmee =
+          moyenPaiement === 'wave'
+            ? PaymentMethod.WAVE
+            : moyenPaiement === 'orange_money'
+              ? PaymentMethod.ORANGE_MONEY
+              : null;
+
+        if (
+          !methodeConfirmee ||
+          methodeConfirmee !== paiement.paymentMethod
+        ) {
+          throw new BadRequestException(
+            'Le moyen de paiement confirmé ne correspond pas à la demande initiale.',
+          );
+        }
+
+        paiement.paymentMethod = methodeConfirmee;
+
+        // Vérification du statut administratif.
         const entreprise = await companyRepository.findOne({
           where: {
             id: paiement.entrepriseId,
@@ -362,7 +418,6 @@ if (payload.order_id.startsWith('TEST_')) {
           );
         }
 
-        // Vérification du statut administratif.
         if (
           entreprise.status !== CompanyStatus.ACTIVE ||
           !entreprise.isActive
@@ -379,16 +434,6 @@ if (payload.order_id.startsWith('TEST_')) {
           );
         }
 
-        // Détermination du moyen de paiement.
-        const moyenPaiement =
-          payload.selected_payment_method?.toLowerCase();
-
-        if (moyenPaiement === 'wave') {
-          paiement.paymentMethod = PaymentMethod.WAVE;
-        } else if (moyenPaiement === 'orange_money') {
-          paiement.paymentMethod = PaymentMethod.ORANGE_MONEY;
-        }
-
         // Enregistrement de la confirmation.
         const maintenant = new Date();
 
@@ -398,15 +443,17 @@ if (payload.order_id.startsWith('TEST_')) {
 
         await paymentRepository.save(paiement);
 
-        // Activation de l'abonnement pour 30 jours.
+        // Activation de l'abonnement selon la formule.
         entreprise.subscriptionStatus = SubscriptionStatus.ACTIVE;
+
         entreprise.subscriptionStartedAt = maintenant;
+
         entreprise.subscriptionEndsAt = new Date(
           maintenant.getTime() +
-          SUBSCRIPTION_DURATION_DAYS * 24 * 60 * 60 * 1000,
+          formule.durationDays * 24 * 60 * 60 * 1000,
         );
+
         entreprise.paymentConfirmedAt = maintenant;
-        paiement.paymentReference = payload.order_id ?? null;
 
         await companyRepository.save(entreprise);
       },

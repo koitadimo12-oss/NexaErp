@@ -24,6 +24,12 @@ export enum PaymentMethod {
   MASTERCARD = 'MASTERCARD',
 }
 
+// Formules d'abonnement NexaERP.
+export enum SubscriptionPlan {
+  MONTHLY = 'MONTHLY',
+  YEARLY = 'YEARLY',
+}
+
 // Entité représentant un paiement d'abonnement.
 @Entity('payments')
 @Index(['orderId'], { unique: true })
@@ -54,6 +60,14 @@ export class Payment {
     nullable: true,
   })
   paymentMethod: PaymentMethod | null;
+
+  // Formule d'abonnement choisie.
+  @Column({
+    type: 'enum',
+    enum: SubscriptionPlan,
+    default: SubscriptionPlan.MONTHLY,
+  })
+  plan: SubscriptionPlan;
 
   // Montant payé ou à payer.
   @Column({ type: 'int' })

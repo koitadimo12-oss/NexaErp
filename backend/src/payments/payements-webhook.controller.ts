@@ -1,3 +1,4 @@
+
 import {
   Controller,
   Post,
@@ -7,6 +8,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 
+import { SkipThrottle } from '@nestjs/throttler';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'crypto';
 
@@ -23,6 +25,7 @@ export class PaymentsWebhookController {
   ) {}
 
   @Post('webhook')
+  @SkipThrottle()
   async handleWebhook(
     @Headers('x-signature') signature: string,
     @Req() req: RawBodyRequest<Request>,
@@ -31,19 +34,25 @@ export class PaymentsWebhookController {
       'NABOOPAY_WEBHOOK_SECRET',
     );
 
-    // Vérification de la configuration et du corps brut.
+    // Vérification de la configuration.
     if (!secret || !signature || !req.rawBody) {
       throw new UnauthorizedException(
         'Signature webhook manquante.',
       );
     }
 
-    // Calcul de la signature attendue.
+    // Vérification du format hexadécimal.
+    if (!/^[a-fA-F0-9]{64}$/.test(signature)) {
+      throw new UnauthorizedException(
+        'Format de signature invalide.',
+      );
+    }
+
+    // Calcul de la signature HMAC SHA-256.
     const expectedSignature = createHmac('sha256', secret)
       .update(req.rawBody)
       .digest('hex');
 
-    // Conversion des signatures en buffers.
     const received = Buffer.from(signature, 'hex');
     const expected = Buffer.from(expectedSignature, 'hex');
 
@@ -70,7 +79,7 @@ export class PaymentsWebhookController {
       );
     }
 
-    // Transmission au service après validation de la signature.
+    // Transmission au service après validation HMAC.
     return this.paymentsService.processWebhook(payload);
   }
 }
