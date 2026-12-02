@@ -8,6 +8,7 @@ import {
   Patch,
   UseGuards,
   ParseUUIDPipe,
+  Headers,
 } from '@nestjs/common';
 
 import { VentesService } from './vente.service';
@@ -26,20 +27,24 @@ import { RequireActiveSubscription } from '../subscriptions/decorators/require-a
 export class VentesController {
   constructor(private readonly ventesService: VentesService) {}
 
-  // Crée une vente.
+    // Crée une vente avec protection contre les doublons.
   @Post()
   @UseGuards(PermissionsGuard)
   @RequirePermissions('ventes.create')
-  async create(@Body() dto: CreateVenteDto, @Req() req: any) {
+  async create(
+    @Body() dto: CreateVenteDto,
+    @Req() req: any,
+    @Headers('idempotency-key') idempotencyKey: string,
+  ) {
     const user = req.user;
 
     return this.ventesService.create(
       user.databaseName,
       user.entrepriseId,
       dto,
+      idempotencyKey,
     );
   }
-
   // Consulte toutes les ventes.
   @Get()
   @UseGuards(PermissionsGuard)

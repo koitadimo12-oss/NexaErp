@@ -51,6 +51,75 @@ const en = {
       'Organize user access and roles.',
   },
 
+  about: {
+    label: 'About NexaERP',
+    title: 'Simplified management',
+    titleAccent: 'for your business',
+    description:
+      'NexaERP is a business management solution designed to centralize your operations, simplify your daily work and help you organize your activities.',
+    cardTitle: 'Centralize your business management',
+    cardDescription:
+      'Manage your business operations from a single workspace. NexaERP brings together essential tools to track your activities, organize your information and simplify your daily management.',
+    link: 'Discover the features',
+    moduleTitle: 'Business modules in one software',
+    moduleDescription:
+      'Sales, purchases, products, inventory, customers and suppliers: find essential management tools within a single platform.',
+    businessTitle: 'Designed for business management',
+    businessDescription:
+      'An interface designed to simplify organization, operations tracking and business information management.',
+  },
+
+  modules: {
+    label: 'Our modules',
+    title: 'The management tools',
+    titleAccent: 'you need',
+    description:
+      'Discover the different NexaERP modules designed to centralize and simplify your business operations.',
+    salesTitle: 'Sales',
+    salesDescription:
+      'Record sales, manage commercial operations and track your transactions.',
+    purchasesTitle: 'Purchases',
+    purchasesDescription:
+      'Organize your purchases and centralize procurement information.',
+    stockTitle: 'Inventory management',
+    stockDescription:
+      'Track inventory, stock movements and product adjustments.',
+    productsTitle: 'Products and categories',
+    productsDescription:
+      'Organize your product catalog and structure items by category.',
+    clientsTitle: 'Customers',
+    clientsDescription:
+      'Centralize customer information and simplify customer management.',
+    suppliersTitle: 'Suppliers',
+    suppliersDescription:
+      'Organize supplier information and maintain structured records.',
+  },
+
+  cta: {
+    label: 'Move to simpler management',
+    title: 'Ready to manage',
+    titleAccent: 'your business better?',
+    description:
+      'Discover NexaERP and centralize your business operations in one place. Start with 30 days of free trial.',
+    button: 'Get started for free',
+    secondary: 'Discover our pricing',
+    note: '30 days of free trial to discover NexaERP.',
+  },
+  advantages: {
+  label: 'Why NexaERP',
+  title: 'Everything you need to',
+  titleAccent: 'manage your business better',
+  description: 'NexaERP centralizes your operations, simplifies your organization and helps you stay in control of your business.',
+  centralizedTitle: 'Centralized management',
+  centralizedDescription: 'Access your main operations and business information from one place.',
+  organizationTitle: 'Better organization',
+  organizationDescription: 'Organize your activities and easily find the information you need.',
+  trackingTitle: 'Activity tracking',
+  trackingDescription: 'Monitor sales, purchases and stock movements from a single platform.',
+  securityTitle: 'Secure access',
+  securityDescription: 'Manage accounts and permissions to control access based on each user’s role.',
+},
+
   pricing: {
     label: 'Our plans',
     title: 'Choose your',
@@ -94,6 +163,7 @@ const en = {
     description:
       'NexaERP supports you in managing your business every day.',
     navigation: 'Navigation',
+    account: 'Your account',
     slogan: 'Your management, our priority.',
     rights: 'All rights reserved.',
   },

@@ -27,6 +27,11 @@ import { CreateProducts1763931600000 } from '../migrations/tenant/CreateProducts
 import { CreateVentes1764000000000 } from '../migrations/tenant/CreateVentes';
 import { CreateStocks1764100000000 } from '../migrations/tenant/CreateStocks';
 import { CreateMouvementsStock1764200000000 } from '../migrations/tenant/CreateMouvementsStock';
+import { CreateIdempotencyKeys1796140000000 } from '../migrations/tenant/CreateIdempotencyKeys';
+import { IdempotencyKey } from './entities/idempotency-key.entity';
+import { CreateAchats1795560000000 } from '../migrations/tenant/1795560000000-CreateAchats';
+import { Achat } from '../achats/entities/achat.entity';
+import { LigneAchat } from '../achats/entities/ligne-achat.entity';
 
 @Injectable()
 export class TenantConnectionService implements OnModuleDestroy {
@@ -84,21 +89,26 @@ export class TenantConnectionService implements OnModuleDestroy {
         Product,
         Vente,
         LigneVente,
+        Achat,
+        LigneAchat,
         Stock,
         MouvementStock,
+        IdempotencyKey,
       ],
 
       // Les migrations sont chargées directement par leurs classes.
-      migrations: [
-        InitialTenantSchema1793653633437,
-        CreateClients1795000000000,
-        CreateFournisseurs1795030000000,
-        CreateCategories1763774880000,
-        CreateProducts1763931600000,
-        CreateVentes1764000000000,
-        CreateStocks1764100000000,
-        CreateMouvementsStock1764200000000,
-      ],
+   migrations: [
+  InitialTenantSchema1793653633437,
+  CreateClients1795000000000,
+  CreateFournisseurs1795030000000,
+  CreateAchats1795560000000,
+  CreateCategories1763774880000,
+  CreateProducts1763931600000,
+  CreateVentes1764000000000,
+  CreateStocks1764100000000,
+  CreateMouvementsStock1764200000000,
+  CreateIdempotencyKeys1796140000000,
+],
 
       migrationsTableName: 'migrations_tenant',
       synchronize: false,

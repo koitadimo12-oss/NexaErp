@@ -50,6 +50,75 @@ const fr = {
     usersDescription:
       'Organisez les accès et les rôles des utilisateurs.',
   },
+  advantages: {
+  label: 'Nos points forts',
+  title: 'Tout ce qu’il faut pour',
+  titleAccent: 'mieux gérer votre entreprise',
+  description: 'NexaERP centralise vos opérations, simplifie votre organisation et vous aide à garder le contrôle sur votre activité.',
+  centralizedTitle: 'Gestion centralisée',
+  centralizedDescription: 'Retrouvez vos principales opérations et informations dans un seul espace de gestion.',
+  organizationTitle: 'Meilleure organisation',
+  organizationDescription: 'Organisez vos activités et retrouvez facilement les informations nécessaires à votre travail.',
+  trackingTitle: 'Suivi des activités',
+  trackingDescription: 'Suivez vos ventes, vos achats et vos mouvements de stock depuis une seule plateforme.',
+  securityTitle: 'Accès sécurisé',
+  securityDescription: 'Gérez les comptes et les autorisations pour contrôler les accès selon les rôles de chaque utilisateur.',
+},
+
+  about: {
+    label: 'À propos de NexaERP',
+    title: 'Une gestion simplifiée',
+    titleAccent: 'pour votre entreprise',
+    description:
+      'NexaERP est une solution de gestion conçue pour centraliser les opérations de votre entreprise, simplifier votre quotidien et vous aider à organiser vos activités.',
+    cardTitle: 'Un outil pour centraliser votre gestion',
+    cardDescription:
+      'Gérez les différentes opérations de votre entreprise depuis un seul espace. NexaERP réunit les outils essentiels pour suivre vos activités, organiser vos informations et faciliter votre gestion au quotidien.',
+    link: 'Découvrir les fonctionnalités',
+    moduleTitle: 'Des modules réunis dans un seul logiciel',
+    moduleDescription:
+      'Ventes, achats, produits, stocks, clients et fournisseurs : retrouvez les outils de gestion essentiels au sein d’une seule plateforme.',
+    businessTitle: 'Pensé pour la gestion des entreprises',
+    businessDescription:
+      'Une interface conçue pour faciliter l’organisation, le suivi des opérations et la gestion des informations de votre entreprise.',
+  },
+
+  modules: {
+    label: 'Nos modules',
+    title: 'Les outils de gestion',
+    titleAccent: 'dont vous avez besoin',
+    description:
+      'Découvrez les différents modules de NexaERP conçus pour centraliser et simplifier les opérations de votre entreprise.',
+    salesTitle: 'Ventes',
+    salesDescription:
+      'Enregistrez vos ventes, gérez vos opérations commerciales et suivez vos transactions.',
+    purchasesTitle: 'Achats',
+    purchasesDescription:
+      'Organisez vos achats et centralisez les informations relatives à vos approvisionnements.',
+    stockTitle: 'Gestion des stocks',
+    stockDescription:
+      'Suivez vos stocks, les mouvements et les ajustements de vos produits.',
+    productsTitle: 'Produits et catégories',
+    productsDescription:
+      'Organisez votre catalogue de produits et structurez vos articles par catégories.',
+    clientsTitle: 'Clients',
+    clientsDescription:
+      'Centralisez les informations de vos clients et facilitez leur gestion.',
+    suppliersTitle: 'Fournisseurs',
+    suppliersDescription:
+      'Organisez les informations de vos fournisseurs et gardez un suivi structuré.',
+  },
+
+  cta: {
+    label: 'Passez à une gestion plus simple',
+    title: 'Prêt à mieux gérer',
+    titleAccent: 'votre entreprise ?',
+    description:
+      'Découvrez NexaERP et centralisez les opérations de votre entreprise dans un seul espace. Commencez avec 30 jours d’essai gratuit.',
+    button: 'Commencer gratuitement',
+    secondary: 'Découvrir nos tarifs',
+    note: '30 jours d’essai gratuit pour découvrir NexaERP.',
+  },
 
   pricing: {
     label: 'Nos formules',
@@ -94,6 +163,7 @@ const fr = {
     description:
       'NexaERP vous accompagne dans la gestion quotidienne de votre entreprise.',
     navigation: 'Navigation',
+    account: 'Votre compte',
     slogan: 'Votre gestion, notre priorité.',
     rights: 'Tous droits réservés.',
   },

@@ -33,6 +33,7 @@ export enum SubscriptionPlan {
 // Entité représentant un paiement d'abonnement.
 @Entity('payments')
 @Index(['orderId'], { unique: true })
+@Index('UQ_payments_provider_transaction', ['provider', 'providerTransactionId'], { unique: true })
 export class Payment {
   @PrimaryGeneratedColumn('uuid')
   id: string;

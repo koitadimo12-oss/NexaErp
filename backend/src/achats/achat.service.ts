@@ -16,7 +16,8 @@ import { Fournisseur } from '../fournisseurs/fournisseur.entity';
 import { Product } from '../products/entities/product.entity';
 import { Stock } from '../stock/entities/stock.entity';
 import { MouvementStock } from '../stock/entities/mouvement-stock.entity';
-
+import { randomUUID, createHash } from 'crypto';
+import { IdempotencyKey } from '../database/entities/idempotency-key.entity';
 import { Achat, StatutAchat } from './entities/achat.entity';
 import { LigneAchat } from './entities/ligne-achat.entity';
 
@@ -104,10 +105,55 @@ export class AchatsService {
   }
 
   // Crée un achat avec ses lignes.
-  async create(entrepriseId: string, dto: CreateAchatDto) {
-    const connection = await this.getTenantConnection(entrepriseId);
+  // Crée un achat en empêchant les doublons.
+async create(
+  entrepriseId: string,
+  dto: CreateAchatDto,
+  idempotencyKey: string,
+) {
+  if (!idempotencyKey || !idempotencyKey.trim()) {
+    throw new BadRequestException(
+      'La clé Idempotency-Key est obligatoire.',
+    );
+  }
 
-    return connection.transaction(async (manager) => {
+  const key = idempotencyKey.trim();
+
+  if (key.length > 255) {
+    throw new BadRequestException(
+      'La clé Idempotency-Key ne doit pas dépasser 255 caractères.',
+    );
+  }
+
+  const connection = await this.getTenantConnection(entrepriseId);
+
+  // Calcule une empreinte des données envoyées.
+  const requestHash = createHash('sha256')
+    .update(JSON.stringify(dto))
+    .digest('hex');
+
+  const method = 'POST';
+  const endpoint = '/achats';
+
+  try {
+    return await connection.transaction(async (manager) => {
+      const idempotencyRepository =
+        manager.getRepository(IdempotencyKey);
+
+      // Réserve la clé dans la même transaction que l'achat.
+      const idempotencyRecord = idempotencyRepository.create({
+        id: randomUUID(),
+        key,
+        method,
+        endpoint,
+        requestHash,
+        responseStatus: null,
+        responseBody: null,
+        status: 'PROCESSING',
+      });
+
+      await idempotencyRepository.save(idempotencyRecord);
+
       const achatRepository = manager.getRepository(Achat);
       const ligneRepository = manager.getRepository(LigneAchat);
       const fournisseurRepository = manager.getRepository(Fournisseur);
@@ -140,7 +186,9 @@ export class AchatsService {
         );
       }
 
-      const productIds = dto.lignes.map((ligne) => ligne.productId);
+      const productIds = dto.lignes.map(
+        (ligne) => ligne.productId,
+      );
 
       if (new Set(productIds).size !== productIds.length) {
         throw new BadRequestException(
@@ -204,15 +252,73 @@ export class AchatsService {
 
       await ligneRepository.save(lignes);
 
-      return {
+      const resultat = {
         message: 'Achat créé avec succès.',
         achat: {
           ...achatEnregistre,
           lignes,
         },
       };
+
+      // Enregistre le résultat pour les prochaines répétitions.
+      idempotencyRecord.responseStatus = 201;
+      idempotencyRecord.responseBody =
+        resultat as unknown as Record<string, unknown>;
+      idempotencyRecord.status = 'COMPLETED';
+
+      await idempotencyRepository.save(idempotencyRecord);
+
+      return resultat;
     });
+  } catch (error) {
+    // Vérifie si la clé existe déjà.
+    const dbError = error as {
+      code?: string;
+      errno?: number;
+    };
+
+    if (
+      dbError.code !== 'ER_DUP_ENTRY' &&
+      dbError.errno !== 1062
+    ) {
+      throw error;
+    }
+
+    // Récupère le résultat de la première requête.
+    const existingRecord = await connection
+      .getRepository(IdempotencyKey)
+      .findOne({
+        where: {
+          key,
+          method,
+          endpoint,
+        },
+      });
+
+    if (!existingRecord) {
+      throw error;
+    }
+
+    // Refuse une clé utilisée avec des données différentes.
+    if (existingRecord.requestHash !== requestHash) {
+      throw new ConflictException(
+        'Cette clé Idempotency-Key est déjà utilisée pour une autre demande.',
+      );
+    }
+
+    if (
+      existingRecord.status !== 'COMPLETED' ||
+      !existingRecord.responseBody
+    ) {
+      throw new ConflictException(
+        'Une demande utilisant cette clé est encore en cours.',
+      );
+    }
+
+    return existingRecord.responseBody;
   }
+}
+  
 
   // Réceptionne un achat et met à jour le stock.
   async receive(entrepriseId: string, achatId: string) {

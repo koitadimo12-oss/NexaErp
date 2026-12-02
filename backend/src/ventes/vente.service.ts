@@ -2,9 +2,10 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 
-import { randomUUID } from 'crypto';
+import { randomUUID, createHash } from 'crypto';
 import { In } from 'typeorm';
 
 import { TenantConnectionService } from '../database/tenant-connection.service';
@@ -15,7 +16,7 @@ import { LigneVente } from './entities/ligne-vente.entity';
 import { CreateVenteDto } from './dto/create-vente.dto';
 import { Stock } from '../stock/entities/stock.entity';
 import { MouvementStock } from '../stock/entities/mouvement-stock.entity';
-
+import { IdempotencyKey } from '../database/entities/idempotency-key.entity';
 @Injectable()
 export class VentesService {
   constructor(
@@ -44,158 +45,257 @@ export class VentesService {
   }
 
   // Crée une vente et retire les quantités du stock.
+   // Crée une vente en empêchant les doublons.
   async create(
     databaseName: string,
     entrepriseId: string,
     dto: CreateVenteDto,
+    idempotencyKey: string,
   ) {
+    if (!idempotencyKey || !idempotencyKey.trim()) {
+      throw new BadRequestException(
+        'La clé Idempotency-Key est obligatoire.',
+      );
+    }
+
+    const key = idempotencyKey.trim();
+
+    if (key.length > 255) {
+      throw new BadRequestException(
+        'La clé Idempotency-Key ne doit pas dépasser 255 caractères.',
+      );
+    }
+
     const connection =
       await this.tenantConnectionService.getConnection(databaseName);
 
-    return connection.transaction(async (manager) => {
-      const clientRepository = manager.getRepository(Client);
-      const productRepository = manager.getRepository(Product);
-      const venteRepository = manager.getRepository(Vente);
-      const ligneVenteRepository = manager.getRepository(LigneVente);
-      const stockRepository = manager.getRepository(Stock);
-      const mouvementRepository = manager.getRepository(MouvementStock);
+    // Calcule une empreinte des données envoyées.
+    const requestHash = createHash('sha256')
+      .update(JSON.stringify(dto))
+      .digest('hex');
 
-      const client = await clientRepository.findOne({
-        where: {
-          id: dto.clientId,
-          entrepriseId,
-          estActif: true,
-        },
-      });
+    const method = 'POST';
+    const endpoint = '/ventes';
 
-      if (!client) {
-        throw new NotFoundException('Client introuvable ou inactif.');
-      }
+    try {
+      return await connection.transaction(async (manager) => {
+        const idempotencyRepository =
+          manager.getRepository(IdempotencyKey);
 
-      if (!dto.lignes || dto.lignes.length === 0) {
-        throw new BadRequestException(
-          'Une vente doit contenir au moins un produit.',
-        );
-      }
+        // Réserve la clé dans la même transaction que la vente.
+        const idempotencyRecord = idempotencyRepository.create({
+          id: randomUUID(),
+          key,
+          method,
+          endpoint,
+          requestHash,
+          responseStatus: null,
+          responseBody: null,
+          status: 'PROCESSING',
+        });
 
-      const vente = venteRepository.create({
-        reference: `VTE-${Date.now()}-${randomUUID().slice(0, 8)}`,
-        clientId: client.id,
-        montantTotal: 0,
-        statut: 'EN_ATTENTE',
-        notes: dto.notes ?? undefined,
-        entrepriseId,
-      });
+        await idempotencyRepository.save(idempotencyRecord);
 
-      const venteEnregistree = await venteRepository.save(vente);
+        const clientRepository = manager.getRepository(Client);
+        const productRepository = manager.getRepository(Product);
+        const venteRepository = manager.getRepository(Vente);
+        const ligneVenteRepository = manager.getRepository(LigneVente);
+        const stockRepository = manager.getRepository(Stock);
+        const mouvementRepository = manager.getRepository(MouvementStock);
 
-      let montantTotalCentimes = 0;
-      const lignes: LigneVente[] = [];
-
-      for (const ligneDto of dto.lignes) {
-        if (
-          !Number.isInteger(ligneDto.quantite) ||
-          ligneDto.quantite <= 0
-        ) {
-          throw new BadRequestException(
-            'La quantité vendue doit être un entier supérieur à zéro.',
-          );
-        }
-
-        const product = await productRepository.findOne({
+        const client = await clientRepository.findOne({
           where: {
-            id: ligneDto.productId,
+            id: dto.clientId,
             entrepriseId,
-            isActive: true,
+            estActif: true,
           },
         });
 
-        if (!product) {
-          throw new NotFoundException(
-            `Produit introuvable ou inactif : ${ligneDto.productId}`,
+        if (!client) {
+          throw new NotFoundException('Client introuvable ou inactif.');
+        }
+
+        if (!dto.lignes || dto.lignes.length === 0) {
+          throw new BadRequestException(
+            'Une vente doit contenir au moins un produit.',
           );
         }
 
-        const stock = await stockRepository.findOne({
-          where: {
+        const vente = venteRepository.create({
+          reference: `VTE-${Date.now()}-${randomUUID().slice(0, 8)}`,
+          clientId: client.id,
+          montantTotal: 0,
+          statut: 'EN_ATTENTE',
+          notes: dto.notes ?? undefined,
+          entrepriseId,
+        });
+
+        const venteEnregistree = await venteRepository.save(vente);
+
+        let montantTotalCentimes = 0;
+        const lignes: LigneVente[] = [];
+
+        for (const ligneDto of dto.lignes) {
+          if (
+            !Number.isInteger(ligneDto.quantite) ||
+            ligneDto.quantite <= 0
+          ) {
+            throw new BadRequestException(
+              'La quantité vendue doit être un entier supérieur à zéro.',
+            );
+          }
+
+          const product = await productRepository.findOne({
+            where: {
+              id: ligneDto.productId,
+              entrepriseId,
+              isActive: true,
+            },
+          });
+
+          if (!product) {
+            throw new NotFoundException(
+              `Produit introuvable ou inactif : ${ligneDto.productId}`,
+            );
+          }
+
+          const stock = await stockRepository.findOne({
+            where: {
+              productId: product.id,
+              entrepriseId,
+            },
+            lock: { mode: 'pessimistic_write' },
+          });
+
+          if (!stock) {
+            throw new BadRequestException(
+              `Aucun stock enregistré pour le produit : ${product.nom}`,
+            );
+          }
+
+          if (stock.quantite < ligneDto.quantite) {
+            throw new BadRequestException(
+              `Stock insuffisant pour ${product.nom}. Disponible : ${stock.quantite}, demandé : ${ligneDto.quantite}.`,
+            );
+          }
+
+          const prixUnitaireCentimes = this.toCents(
+            Number(product.prixVente),
+          );
+
+          const totalLigneCentimes =
+            prixUnitaireCentimes * ligneDto.quantite;
+
+          if (!Number.isSafeInteger(totalLigneCentimes)) {
+            throw new BadRequestException(
+              `Montant invalide pour le produit ${product.nom}.`,
+            );
+          }
+
+          montantTotalCentimes += totalLigneCentimes;
+
+          this.validateTotal(montantTotalCentimes);
+
+          // Retire les quantités du stock.
+          const ancienneQuantite = stock.quantite;
+          stock.quantite -= ligneDto.quantite;
+
+          await stockRepository.save(stock);
+
+          // Enregistre le mouvement de sortie.
+          const mouvement = mouvementRepository.create({
+            stockId: stock.id,
+            type: 'SORTIE',
+            quantite: ligneDto.quantite,
+            ancienneQuantite,
+            nouvelleQuantite: stock.quantite,
+            motif: `Vente ${venteEnregistree.reference}`,
+            entrepriseId,
+          });
+
+          await mouvementRepository.save(mouvement);
+
+          // Prépare la ligne de vente.
+          const ligne = ligneVenteRepository.create({
+            venteId: venteEnregistree.id,
             productId: product.id,
-            entrepriseId,
-          },
-          lock: { mode: 'pessimistic_write' },
-        });
+            quantite: ligneDto.quantite,
+            prixUnitaire: prixUnitaireCentimes / 100,
+            totalLigne: totalLigneCentimes / 100,
+          });
 
-        if (!stock) {
-          throw new BadRequestException(
-            `Aucun stock enregistré pour le produit : ${product.nom}`,
-          );
+          lignes.push(ligne);
         }
 
-        if (stock.quantite < ligneDto.quantite) {
-          throw new BadRequestException(
-            `Stock insuffisant pour ${product.nom}. Disponible : ${stock.quantite}, demandé : ${ligneDto.quantite}.`,
-          );
-        }
+        await ligneVenteRepository.save(lignes);
 
-        const prixUnitaireCentimes = this.toCents(
-          Number(product.prixVente),
-        );
+        venteEnregistree.montantTotal =
+          montantTotalCentimes / 100;
 
-        const totalLigneCentimes =
-          prixUnitaireCentimes * ligneDto.quantite;
+        await venteRepository.save(venteEnregistree);
 
-        if (!Number.isSafeInteger(totalLigneCentimes)) {
-          throw new BadRequestException(
-            `Montant invalide pour le produit ${product.nom}.`,
-          );
-        }
+        const resultat = {
+          ...venteEnregistree,
+          lignes,
+        };
 
-        montantTotalCentimes += totalLigneCentimes;
+        // Enregistre le résultat à retourner en cas de répétition.
+        idempotencyRecord.responseStatus = 201;
+        idempotencyRecord.responseBody =
+          resultat as unknown as Record<string, unknown>;
+        idempotencyRecord.status = 'COMPLETED';
 
-        this.validateTotal(montantTotalCentimes);
+        await idempotencyRepository.save(idempotencyRecord);
 
-        // Retire les quantités du stock.
-        const ancienneQuantite = stock.quantite;
-        stock.quantite -= ligneDto.quantite;
+        return resultat;
+      });
+    } catch (error) {
+      // Une clé déjà utilisée provoque une violation de l'index unique.
+      const dbError = error as {
+        code?: string;
+        errno?: number;
+      };
 
-        await stockRepository.save(stock);
-
-        // Enregistre le mouvement de sortie.
-        const mouvement = mouvementRepository.create({
-          stockId: stock.id,
-          type: 'SORTIE',
-          quantite: ligneDto.quantite,
-          ancienneQuantite,
-          nouvelleQuantite: stock.quantite,
-          motif: `Vente ${venteEnregistree.reference}`,
-          entrepriseId,
-        });
-
-        await mouvementRepository.save(mouvement);
-
-        // Prépare la ligne de vente.
-        const ligne = ligneVenteRepository.create({
-          venteId: venteEnregistree.id,
-          productId: product.id,
-          quantite: ligneDto.quantite,
-          prixUnitaire: prixUnitaireCentimes / 100,
-          totalLigne: totalLigneCentimes / 100,
-        });
-
-        lignes.push(ligne);
+      if (
+        dbError.code !== 'ER_DUP_ENTRY' &&
+        dbError.errno !== 1062
+      ) {
+        throw error;
       }
 
-      await ligneVenteRepository.save(lignes);
+      // Récupère le résultat de la première requête.
+      const existingRecord = await connection
+        .getRepository(IdempotencyKey)
+        .findOne({
+          where: {
+            key,
+            method,
+            endpoint,
+          },
+        });
 
-      venteEnregistree.montantTotal =
-        montantTotalCentimes / 100;
+      if (!existingRecord) {
+        throw error;
+      }
 
-      await venteRepository.save(venteEnregistree);
+      // Une même clé ne peut pas représenter deux demandes différentes.
+      if (existingRecord.requestHash !== requestHash) {
+        throw new ConflictException(
+          'Cette clé Idempotency-Key est déjà utilisée pour une autre demande.',
+        );
+      }
 
-      return {
-        ...venteEnregistree,
-        lignes,
-      };
-    });
+      if (
+        existingRecord.status !== 'COMPLETED' ||
+        !existingRecord.responseBody
+      ) {
+        throw new ConflictException(
+          'Une demande utilisant cette clé est encore en cours.',
+        );
+      }
+
+      return existingRecord.responseBody;
+    }
   }
 
   // Récupère les ventes de l'entreprise.

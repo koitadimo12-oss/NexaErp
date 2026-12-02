@@ -7,6 +7,7 @@ import {
   Body,
   UseGuards,
   ParseUUIDPipe,
+  Headers,
 } from '@nestjs/common';
 
 import { AchatsService } from './achat.service';
@@ -53,17 +54,22 @@ export class AchatsController {
   }
 
   // Crée un achat.
-  @Post()
-  @UseGuards(PermissionsGuard, SubscriptionGuard)
-  @RequirePermissions('achats.create')
-  @RequireActiveSubscription()
-  create(
-    @CurrentUser() user: CurrentUserData,
-    @Body() dto: CreateAchatDto,
-  ) {
-    return this.achatsService.create(user.entrepriseId, dto);
-  }
-
+  // Crée un achat.
+@Post()
+@UseGuards(PermissionsGuard, SubscriptionGuard)
+@RequirePermissions('achats.create')
+@RequireActiveSubscription()
+create(
+  @CurrentUser() user: CurrentUserData,
+  @Body() dto: CreateAchatDto,
+  @Headers('idempotency-key') idempotencyKey: string,
+) {
+  return this.achatsService.create(
+    user.entrepriseId,
+    dto,
+    idempotencyKey,
+  );
+}
   // Réceptionne un achat.
   @Patch(':id/reception')
   @UseGuards(PermissionsGuard, SubscriptionGuard)

@@ -54,73 +54,77 @@ function Pricing() {
     <section
       id="pricing"
       dir={isArabic ? 'rtl' : 'ltr'}
-      className="relative overflow-hidden bg-[#F7F9FC] px-5 py-24 lg:px-8"
+      className="relative overflow-hidden bg-white px-5 py-24 sm:px-8 lg:py-32"
     >
-      {/* Décoration */}
-      <div className="pointer-events-none absolute -left-32 top-20 h-72 w-72 rounded-full bg-[#0866E9]/5 blur-3xl" />
+      {/* Décorations */}
+      <div className="pointer-events-none absolute -right-40 -top-40 h-[500px] w-[500px] rounded-full bg-[#00BDF2]/10 blur-[120px]" />
+      <div className="pointer-events-none absolute -bottom-40 -left-40 h-[500px] w-[500px] rounded-full bg-[#0866E9]/10 blur-[120px]" />
 
       <div className="relative mx-auto max-w-7xl">
 
-        {/* Présentation */}
-        <div className="mx-auto mb-16 max-w-2xl text-center">
-          <span className="inline-flex items-center gap-2 rounded-full bg-[#0866E9]/10 px-4 py-2 text-sm font-bold text-[#0866E9]">
+        {/* En-tête */}
+        <div className="mx-auto mb-20 max-w-3xl text-center">
+
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#0866E9]/10 bg-[#F7F9FC] px-4 py-2 text-sm font-bold text-[#0866E9]">
             <Sparkles size={16} />
             {t('pricing.label')}
           </span>
 
-          <h2 className="mt-5 text-3xl font-extrabold leading-tight text-[#071B49] sm:text-4xl lg:text-5xl">
+          <h2 className="mt-6 text-3xl font-black leading-tight tracking-tight text-[#071B49] sm:text-4xl lg:text-5xl">
             {t('pricing.title')}{' '}
-            <span className="text-[#0866E9]">
+            <span className="bg-gradient-to-r from-[#0866E9] to-[#00BDF2] bg-clip-text text-transparent">
               {t('pricing.titleAccent')}
             </span>
           </h2>
 
-          <p className="mt-5 leading-8 text-slate-500">
+          <p className="mx-auto mt-6 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg">
             {t('pricing.description')}
           </p>
+
         </div>
 
-        {/* Trois formules */}
-        <div className="mx-auto grid max-w-6xl items-stretch gap-7 md:grid-cols-2 xl:grid-cols-3">
+        {/* Cartes tarifaires */}
+        <div className="mx-auto grid max-w-6xl items-stretch gap-8 md:grid-cols-2 xl:grid-cols-3">
 
           {plans.map((plan, index) => (
             <article
               key={index}
-              className={`relative flex h-full flex-col rounded-3xl p-8 transition-all duration-300 hover:-translate-y-2 ${
+              className={`relative flex h-full flex-col overflow-visible rounded-[2rem] p-8 transition duration-300 hover:-translate-y-2 ${
                 plan.featured
-                  ? 'border-2 border-[#0866E9] bg-[#071B49] text-white shadow-xl shadow-[#0866E9]/15'
-                  : 'border border-slate-200 bg-white text-[#071B49] shadow-sm hover:shadow-xl hover:shadow-[#071B49]/5'
+                  ? 'border-2 border-[#0866E9] bg-[#071B49] text-white shadow-2xl shadow-[#0866E9]/20'
+                  : 'border border-slate-200 bg-[#F7F9FC] text-[#071B49] hover:border-[#0866E9]/30 hover:shadow-xl'
               }`}
             >
 
-              {/* Badge recommandé */}
+              {/* Badge */}
               {plan.featured && (
                 <span
                   className={`absolute -top-4 ${
                     isArabic ? 'left-6' : 'right-6'
-                  } rounded-full bg-[#00BDF2] px-4 py-2 text-xs font-extrabold text-[#071B49] shadow-lg`}
+                  } inline-flex items-center gap-2 rounded-full bg-[#00BDF2] px-4 py-2 text-xs font-extrabold text-[#071B49] shadow-lg`}
                 >
+                  <Sparkles size={14} />
                   {t('pricing.recommended')}
                 </span>
               )}
 
-              {/* Nom de la formule */}
+              {/* Nom */}
               <h3 className="text-xl font-extrabold">
                 {plan.name}
               </h3>
 
               {/* Description */}
               <p
-                className={`mt-4 min-h-[72px] text-sm leading-7 ${
-                  plan.featured ? 'text-blue-100' : 'text-slate-500'
+                className={`mt-4 min-h-[80px] text-sm leading-7 ${
+                  plan.featured ? 'text-blue-100/80' : 'text-slate-500'
                 }`}
               >
                 {plan.description}
               </p>
 
               {/* Prix */}
-              <div className="mt-7 flex flex-wrap items-baseline gap-2">
-                <span className="text-4xl font-extrabold tracking-tight sm:text-5xl">
+              <div className="mt-8 flex flex-wrap items-baseline gap-2">
+                <span className="text-4xl font-black tracking-tight sm:text-5xl">
                   {plan.price}
                 </span>
 
@@ -144,22 +148,22 @@ function Pricing() {
               {/* Séparateur */}
               <div
                 className={`my-8 h-px ${
-                  plan.featured ? 'bg-white/15' : 'bg-slate-100'
+                  plan.featured ? 'bg-white/15' : 'bg-slate-200'
                 }`}
               />
 
-              {/* Avantages */}
+              {/* Liste */}
               <ul className="flex-1 space-y-5">
                 {plan.features.map((feature, featureIndex) => (
                   <li
                     key={featureIndex}
-                    className="flex items-start gap-3 text-sm leading-6"
+                    className="flex items-start gap-3 text-sm leading-7"
                   >
                     <span
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                      className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
                         plan.featured
                           ? 'bg-emerald-400/15 text-emerald-300'
-                          : 'bg-emerald-50 text-emerald-600'
+                          : 'bg-emerald-100 text-emerald-700'
                       }`}
                     >
                       <Check size={13} strokeWidth={3} />
@@ -173,10 +177,10 @@ function Pricing() {
               {/* Bouton */}
               <a
                 href="/register"
-                className={`mt-10 flex w-full items-center justify-center gap-3 rounded-xl px-5 py-4 text-sm font-bold transition-all duration-300 ${
+                className={`mt-10 inline-flex w-full items-center justify-center gap-3 rounded-xl px-5 py-4 font-bold transition duration-300 ${
                   plan.featured
-                    ? 'bg-[#0866E9] text-white hover:bg-[#00BDF2] hover:text-[#071B49]'
-                    : 'border-2 border-[#0866E9] text-[#0866E9] hover:bg-[#0866E9] hover:text-white'
+                    ? 'bg-[#0866E9] text-white shadow-lg shadow-[#0866E9]/20 hover:bg-[#00BDF2] hover:text-[#071B49]'
+                    : 'border-2 border-[#0866E9] bg-white text-[#0866E9] hover:bg-[#0866E9] hover:text-white'
                 }`}
               >
                 {t('pricing.start')}
@@ -188,15 +192,17 @@ function Pricing() {
 
         </div>
 
-        {/* Rappel essai gratuit */}
-        <div className="mx-auto mt-12 flex max-w-fit items-center justify-center gap-3 rounded-2xl border border-emerald-100 bg-white px-6 py-4 shadow-sm">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-            <Check size={19} />
-          </span>
+        {/* Rappel */}
+        <div className="mx-auto mt-14 flex max-w-3xl items-center gap-4 rounded-2xl border border-emerald-100 bg-[#F7F9FC] p-5 sm:p-6">
 
-          <p className="text-sm font-semibold text-slate-600">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
+            <Check size={24} />
+          </div>
+
+          <p className="text-sm font-semibold leading-7 text-slate-600 sm:text-base">
             {t('pricing.trial')}
           </p>
+
         </div>
 
       </div>

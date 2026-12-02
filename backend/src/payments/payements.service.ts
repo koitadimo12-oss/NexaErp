@@ -280,18 +280,15 @@ export class PaymentsService {
 
       return await this.paymentRepository.save(payment);
     } catch (error) {
-      // Un paiement impossible à créer ne doit pas
-      // rester bloqué en attente.
-      payment.status = PaymentStatus.FAILED;
-
-      await this.paymentRepository.save(payment);
-
-      throw new BadGatewayException(
-        error instanceof Error
-          ? `Impossible de créer le paiement NabooPay : ${error.message}`
-          : 'Impossible de contacter NabooPay.',
-      );
-    }
+  // Le résultat peut être incertain :
+  // NabooPay a peut-être créé le paiement malgré l'erreur réseau.
+  // On conserve donc le statut PENDING.
+  throw new BadGatewayException(
+    error instanceof Error
+      ? `Résultat de la création du paiement incertain : ${error.message}. Vérification nécessaire avant toute nouvelle tentative.`
+      : 'Résultat de la création du paiement incertain. Vérification nécessaire avant toute nouvelle tentative.',
+  );
+}
   }
 
   // Traitement sécurisé d'un webhook NabooPay.
@@ -454,6 +451,7 @@ export class PaymentsService {
         );
 
         entreprise.paymentConfirmedAt = maintenant;
+        entreprise.paymentReference = paiement.paymentReference;
 
         await companyRepository.save(entreprise);
       },

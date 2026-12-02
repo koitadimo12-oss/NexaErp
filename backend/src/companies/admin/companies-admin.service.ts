@@ -19,6 +19,7 @@ import { KycDocument } from '../kyc-document.entity';
 import {
   Payment,
   PaymentStatus,
+  SubscriptionPlan,
 } from '../../payments/payement.entity';
 
 import { RejectKycDto } from './dto/reject-kyc.dto';
@@ -292,118 +293,134 @@ export class CompaniesAdminService {
   }
 
   // Confirme un paiement précis et active l'abonnement pour 30 jours.
-  async confirmPayment(
-    companyId: string,
-    dto: ConfirmPaymentDto,
-  ) {
-    return this.companyRepository.manager.transaction(
-      async (manager) => {
-        const companyRepository = manager.getRepository(Company);
-        const paymentRepository = manager.getRepository(Payment);
+  
+async confirmPayment(
+  companyId: string,
+  dto: ConfirmPaymentDto,
+) {
+  return this.companyRepository.manager.transaction(
+    async (manager) => {
+      const companyRepository = manager.getRepository(Company);
+      const paymentRepository = manager.getRepository(Payment);
 
-        // Recherche et verrouille l'entreprise.
-        const entreprise = await companyRepository.findOne({
-          where: { id: companyId },
-          lock: { mode: 'pessimistic_write' },
-        });
+      // 1. Verrouille d'abord le paiement.
+      const paiement = await paymentRepository.findOne({
+        where: {
+          id: dto.paymentId,
+          entrepriseId: companyId,
+        },
+        lock: { mode: 'pessimistic_write' },
+      });
 
-        if (!entreprise) {
-          throw new NotFoundException('Entreprise introuvable.');
-        }
+      if (!paiement) {
+        throw new NotFoundException(
+          'Demande de paiement introuvable pour cette entreprise.',
+        );
+      }
 
-        // Vérifie que le dossier KYC est approuvé.
-        if (entreprise.kycStatus !== KycStatus.APPROVED) {
-          throw new BadRequestException(
-            'Le dossier KYC doit être approuvé avant de confirmer le paiement.',
-          );
-        }
+      if (paiement.status !== PaymentStatus.PENDING) {
+        throw new BadRequestException(
+          'Ce paiement ne peut plus être confirmé.',
+        );
+      }
+      // Vérifie le montant officiel de la formule.
+const montantAttendu =
+  paiement.plan === SubscriptionPlan.YEARLY ? 15000 : 3000;
 
-        // Vérifie que l'entreprise est administrativement active.
-        if (
-          entreprise.status !== CompanyStatus.ACTIVE ||
-          !entreprise.isActive
-        ) {
-          throw new BadRequestException(
-            'Cette entreprise doit être administrativement active.',
-          );
-        }
+if (paiement.amount !== montantAttendu) {
+  throw new BadRequestException(
+    'Le montant du paiement ne correspond pas au tarif de la formule.',
+  );
+}
 
-        // Empêche une double activation.
-        if (
-          entreprise.subscriptionStatus === SubscriptionStatus.ACTIVE &&
-          entreprise.subscriptionEndsAt &&
-          entreprise.subscriptionEndsAt > new Date()
-        ) {
-          throw new BadRequestException(
-            'Un abonnement payant est déjà actif.',
-          );
-        }
+if (paiement.currency !== 'XOF') {
+  throw new BadRequestException(
+    'La devise du paiement est invalide.',
+  );
+}
 
-        // Recherche le paiement de cette entreprise.
-        const paiement = await paymentRepository.findOne({
-          where: {
-            id: dto.paymentId,
-            entrepriseId: companyId,
-          },
-          lock: { mode: 'pessimistic_write' },
-        });
+      // 2. Verrouille ensuite l'entreprise.
+      const entreprise = await companyRepository.findOne({
+        where: { id: companyId },
+        lock: { mode: 'pessimistic_write' },
+      });
 
-        if (!paiement) {
-          throw new NotFoundException(
-            'Demande de paiement introuvable pour cette entreprise.',
-          );
-        }
+      if (!entreprise) {
+        throw new NotFoundException('Entreprise introuvable.');
+      }
 
-        // Seul un paiement en attente peut être confirmé.
-        if (paiement.status !== PaymentStatus.PENDING) {
-          throw new BadRequestException(
-            'Ce paiement ne peut plus être confirmé.',
-          );
-        }
+      if (entreprise.kycStatus !== KycStatus.APPROVED) {
+        throw new BadRequestException(
+          'Le dossier KYC doit être approuvé avant de confirmer le paiement.',
+        );
+      }
 
-        const maintenant = new Date();
+      if (
+        entreprise.status !== CompanyStatus.ACTIVE ||
+        !entreprise.isActive
+      ) {
+        throw new BadRequestException(
+          'Cette entreprise doit être administrativement active.',
+        );
+      }
 
-        const finAbonnement = new Date(maintenant);
-        finAbonnement.setDate(finAbonnement.getDate() + 30);
+      if (
+        entreprise.subscriptionStatus === SubscriptionStatus.ACTIVE &&
+        entreprise.subscriptionEndsAt &&
+        entreprise.subscriptionEndsAt > new Date()
+      ) {
+        throw new BadRequestException(
+          'Un abonnement payant est déjà actif.',
+        );
+      }
 
-        // Met à jour le paiement.
-        paiement.status = PaymentStatus.SUCCESS;
-        paiement.paidAt = maintenant;
+      // 3. Calcule la durée selon la formule.
+      const maintenant = new Date();
+      const finAbonnement = new Date(maintenant);
 
-        if (dto.paymentReference?.trim()) {
-          paiement.paymentReference = dto.paymentReference.trim();
-        }
+      const dureeJours =
+        paiement.plan === SubscriptionPlan.YEARLY ? 365 : 30;
 
-        await paymentRepository.save(paiement);
+      finAbonnement.setDate(
+        finAbonnement.getDate() + dureeJours,
+      );
 
-        // Active l'abonnement.
-        entreprise.subscriptionStatus = SubscriptionStatus.ACTIVE;
-        entreprise.subscriptionStartedAt = maintenant;
-        entreprise.subscriptionEndsAt = finAbonnement;
-        entreprise.paymentConfirmedAt = maintenant;
-        entreprise.paymentReference = paiement.paymentReference;
+      // 4. Confirme le paiement.
+      paiement.status = PaymentStatus.SUCCESS;
+      paiement.paidAt = maintenant;
 
-        const entrepriseEnregistree =
-          await companyRepository.save(entreprise);
+      if (dto.paymentReference?.trim()) {
+        paiement.paymentReference = dto.paymentReference.trim();
+      }
 
-        return {
-          entreprise: this.formatCompanyResponse(entrepriseEnregistree),
+      await paymentRepository.save(paiement);
 
-          paiement: {
-            id: paiement.id,
-            orderId: paiement.orderId,
-            status: paiement.status,
-            amount: paiement.amount,
-            currency: paiement.currency,
-            paymentMethod: paiement.paymentMethod,
-            paymentReference: paiement.paymentReference,
-            paidAt: paiement.paidAt,
-          },
-        };
-      },
-    );
-  }
+      // 5. Active l'abonnement.
+      entreprise.subscriptionStatus = SubscriptionStatus.ACTIVE;
+      entreprise.subscriptionStartedAt = maintenant;
+      entreprise.subscriptionEndsAt = finAbonnement;
+      entreprise.paymentConfirmedAt = maintenant;
+      entreprise.paymentReference = paiement.paymentReference;
 
+      const entrepriseEnregistree =
+        await companyRepository.save(entreprise);
+
+      return {
+        entreprise: this.formatCompanyResponse(entrepriseEnregistree),
+        paiement: {
+          id: paiement.id,
+          orderId: paiement.orderId,
+          status: paiement.status,
+          amount: paiement.amount,
+          currency: paiement.currency,
+          paymentMethod: paiement.paymentMethod,
+          paymentReference: paiement.paymentReference,
+          paidAt: paiement.paidAt,
+        },
+      };
+    },
+  );
+}
   // Suspend une entreprise avec un motif obligatoire.
   async suspendCompany(
     companyId: string,
