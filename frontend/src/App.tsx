@@ -20,6 +20,11 @@ import Connexion from './pages/Connexion'
 import Dashboard from './pages/Dashboard'
 import Clients from './pages/Clients'
 import Fournisseurs from './pages/Fournisseurs'
+import Categories from './pages/Categories'
+import Products from './pages/Products'
+import StockPage from './pages/Stock'
+import Ventes from './pages/vente'
+
 // Page d'accueil publique.
 function Accueil() {
   return (
@@ -50,10 +55,15 @@ function App() {
         <Route path="/inscription" element={<Inscription />} />
         <Route path="/connexion" element={<Connexion />} />
 
+        {/* Routes protégées */}
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/clients" element={<Clients />} />
           <Route path="/fournisseurs" element={<Fournisseurs />} />
+          <Route path="/categories" element={<Categories />} />
+          <Route path="/products" element={<Products />} />
+          <Route path="/stock" element={<StockPage />} />
+          <Route path="/ventes" element={<Ventes />} />
         </Route>
       </Routes>
     </BrowserRouter>

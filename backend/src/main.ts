@@ -7,26 +7,32 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   // Initialise l'application NestJS.
   const app = await NestFactory.create(AppModule, {
-  rawBody: true,
-});
+    rawBody: true,
+  });
 
   // Active les protections HTTP.
   app.use(helmet());
-  
-    // Définit les origines autorisées à appeler l'API.
-  const corsOrigins = (process.env.CORS_ORIGINS ?? '')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
 
-if (corsOrigins.length === 0) {
-  throw new Error('CORS_ORIGINS doit contenir au moins une origine autorisée.');
-}
+  // Définit les origines autorisées à appeler l'API.
+  const corsOrigins = (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  if (corsOrigins.length === 0) {
+    throw new Error(
+      'CORS_ORIGINS doit contenir au moins une origine autorisée.',
+    );
+  }
 
   app.enableCors({
     origin: corsOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Idempotency-Key',
+    ],
     credentials: false,
   });
 
